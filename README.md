@@ -11,7 +11,7 @@
 
 ![Mustache billboard](billboard.webp)
 
-Mustache is a Go template parser and renderer with escaped values, sections, inverted sections, file partials, and custom data providers. It implements a subset of Mustache syntax and uses only the Go standard library. External comparison tooling lives in the separate [benchmark module](benchmarks/README.md).
+Mustache is a Go template parser and renderer with escaped values, sections, inverted sections, file partials, and custom data providers. It implements a subset of [Mustache syntax](https://mustache.github.io/) and uses only the Go standard library. External comparison tooling lives in the separate [benchmark module](benchmarks/README.md).
 
 ## Installation
 
