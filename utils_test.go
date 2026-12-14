@@ -32,12 +32,6 @@ func test(src []byte, data interface{}, want string) (err error) {
 	return nil
 }
 
-func TestRenderLegacy(t *testing.T) {
-	if err := Render(nil, nil, nil); err != nil {
-		t.Errorf("legacy Render = %v, want nil", err)
-	}
-}
-
 func Test_renderNilMarshaler(t *testing.T) {
 	tmpl, err := Parse([]byte("before{{name}}after"), "")
 	if err != nil {

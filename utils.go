@@ -23,13 +23,6 @@ func Parse(source []byte, baseDir string) (out *Template, err error) {
 	return newTemplate(tree), nil
 }
 
-// Render is an unimplemented legacy helper.
-//
-// Deprecated: Use Parse and NewEncoder(w).Encode(tmpl, data).
-func Render(_, _, _ interface{}) (err error) {
-	return nil
-}
-
 func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cache) (err error) {
 	if a == nil {
 		return ErrUnsupportedType

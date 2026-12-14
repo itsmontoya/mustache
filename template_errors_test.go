@@ -28,7 +28,7 @@ func Test_Template_renderDataErrors(t *testing.T) {
 			}
 
 			var out bytes.Buffer
-			if _, err = tmpl.renderData(tt.data, &out); !errors.Is(err, tt.err) {
+			if err = tmpl.renderData(tt.data, &out); !errors.Is(err, tt.err) {
 				t.Errorf("renderData = %v, want %v", err, tt.err)
 			}
 
