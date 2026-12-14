@@ -1,0 +1,55 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/mustache/internal/syntax
+cpu: Apple M3
+BenchmarkParseLiteral/64         	 7908841	        29.17 ns/op	2194.00 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/64         	 6882180	        29.72 ns/op	2153.26 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/64         	 8226525	        29.21 ns/op	2191.03 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/64         	 8266170	        28.74 ns/op	2226.73 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/64         	 8231463	        28.88 ns/op	2215.80 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/4096       	 2941864	        79.74 ns/op	51365.55 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/4096       	 3028478	        79.37 ns/op	51607.39 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/4096       	 3000610	        78.74 ns/op	52021.00 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/4096       	 3002164	        81.72 ns/op	50125.15 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/4096       	 3000214	        79.31 ns/op	51646.68 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/65536      	  338271	       737.4 ns/op	88879.47 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/65536      	  322581	       739.4 ns/op	88638.65 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/65536      	  323631	       742.4 ns/op	88276.58 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/65536      	  347594	       744.5 ns/op	88026.87 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseLiteral/65536      	  323328	       734.4 ns/op	89238.60 MB/s	      32 B/op	       2 allocs/op
+BenchmarkParseNested/1           	  910657	       299.1 ns/op	13734.61 MB/s	     376 B/op	       7 allocs/op
+BenchmarkParseNested/1           	  832201	       310.5 ns/op	13230.87 MB/s	     376 B/op	       7 allocs/op
+BenchmarkParseNested/1           	  808102	       302.8 ns/op	13566.13 MB/s	     376 B/op	       7 allocs/op
+BenchmarkParseNested/1           	  852751	       300.4 ns/op	13673.14 MB/s	     376 B/op	       7 allocs/op
+BenchmarkParseNested/1           	  799134	       301.2 ns/op	13636.97 MB/s	     376 B/op	       7 allocs/op
+BenchmarkParseNested/16          	   95748	      2554 ns/op	1679.04 MB/s	    3272 B/op	      59 allocs/op
+BenchmarkParseNested/16          	   93928	      2542 ns/op	1686.70 MB/s	    3272 B/op	      59 allocs/op
+BenchmarkParseNested/16          	   98270	      2522 ns/op	1700.19 MB/s	    3272 B/op	      59 allocs/op
+BenchmarkParseNested/16          	   93319	      2536 ns/op	1691.08 MB/s	    3272 B/op	      59 allocs/op
+BenchmarkParseNested/16          	   95420	      2606 ns/op	1645.23 MB/s	    3272 B/op	      59 allocs/op
+BenchmarkParseNested/64          	   24558	      9822 ns/op	 495.21 MB/s	   13320 B/op	     209 allocs/op
+BenchmarkParseNested/64          	   23908	      9998 ns/op	 486.50 MB/s	   13320 B/op	     209 allocs/op
+BenchmarkParseNested/64          	   23850	      9982 ns/op	 487.26 MB/s	   13320 B/op	     209 allocs/op
+BenchmarkParseNested/64          	   23931	     10066 ns/op	 483.19 MB/s	   13320 B/op	     209 allocs/op
+BenchmarkParseNested/64          	   23901	     10071 ns/op	 482.95 MB/s	   13320 B/op	     209 allocs/op
+BenchmarkParseNested/128         	   12000	     20562 ns/op	 273.90 MB/s	   26536 B/op	     404 allocs/op
+BenchmarkParseNested/128         	   10000	     20113 ns/op	 280.02 MB/s	   26536 B/op	     404 allocs/op
+BenchmarkParseNested/128         	   12012	     20137 ns/op	 279.68 MB/s	   26536 B/op	     404 allocs/op
+BenchmarkParseNested/128         	   10000	     20153 ns/op	 279.46 MB/s	   26536 B/op	     404 allocs/op
+BenchmarkParseNested/128         	   10000	     20032 ns/op	 281.14 MB/s	   26536 B/op	     404 allocs/op
+BenchmarkParsePartials/1         	   22399	     10698 ns/op	   0.84 MB/s	    1312 B/op	      18 allocs/op
+BenchmarkParsePartials/1         	   22022	     10816 ns/op	   0.83 MB/s	    1312 B/op	      18 allocs/op
+BenchmarkParsePartials/1         	   22346	     10956 ns/op	   0.82 MB/s	    1312 B/op	      18 allocs/op
+BenchmarkParsePartials/1         	   22396	     10751 ns/op	   0.84 MB/s	    1312 B/op	      18 allocs/op
+BenchmarkParsePartials/1         	   22406	     10810 ns/op	   0.83 MB/s	    1312 B/op	      18 allocs/op
+BenchmarkParsePartials/16        	   17496	     13455 ns/op	  10.70 MB/s	    3292 B/op	      52 allocs/op
+BenchmarkParsePartials/16        	   17814	     13599 ns/op	  10.59 MB/s	    3292 B/op	      52 allocs/op
+BenchmarkParsePartials/16        	   17121	     13671 ns/op	  10.53 MB/s	    3292 B/op	      52 allocs/op
+BenchmarkParsePartials/16        	   16740	     13757 ns/op	  10.47 MB/s	    3292 B/op	      52 allocs/op
+BenchmarkParsePartials/16        	   17769	     13619 ns/op	  10.57 MB/s	    3292 B/op	      52 allocs/op
+BenchmarkParsePartials/64        	    9686	     23532 ns/op	  24.48 MB/s	    9756 B/op	     150 allocs/op
+BenchmarkParsePartials/64        	    9576	     22426 ns/op	  25.68 MB/s	    9756 B/op	     150 allocs/op
+BenchmarkParsePartials/64        	   10000	     22477 ns/op	  25.63 MB/s	    9756 B/op	     150 allocs/op
+BenchmarkParsePartials/64        	   10000	     21607 ns/op	  26.66 MB/s	    9756 B/op	     150 allocs/op
+BenchmarkParsePartials/64        	   10000	     22862 ns/op	  25.19 MB/s	    9756 B/op	     150 allocs/op
+PASS

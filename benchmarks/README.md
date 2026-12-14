@@ -25,7 +25,7 @@ These benchmarks measure successful, single-threaded in-memory operations. They 
 
 See [BASELINE.md](BASELINE.md) for the recorded environment, sample medians, and raw results.
 
-The [root README](../README.md#benchmarks) summarizes a fresh comparison at `27e21c4`, including the reflection path's map lookup costs. Raw samples cover [all comparison fixtures](results/readme-comparison.txt) and [local reflection/provider workloads](results/readme-reflection.txt); its reproduction commands use the current harness.
+The [root README](../README.md#benchmarks) summarizes the current comparison and local reflection/provider costs. The [rendering and parsing optimization report](RENDERING.md) records before/after samples, parser and partial benchmarks, bounded buffer retention, escaping, parallel rendering, and their tradeoffs. Earlier samples at `27e21c4` remain available for [all comparison fixtures](results/readme-comparison.txt) and [local reflection/provider workloads](results/readme-reflection.txt).
 
 The [stdlib comparison](STDLIB.md) records rendering measurements after replacing the library dependencies, with the original baseline preserved.
 
@@ -44,4 +44,12 @@ The [cached reflection measurements](REFLECTION.md) record warm struct, array, m
 
 ```sh
 GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -benchtime=200ms -count=5 -cpu=1 .
+```
+
+The root module also provides direct escaping and parser/pool benchmarks, plus concurrent rendering with independent encoders. These have different output-ownership and setup costs from the comparison module; see [RENDERING.md](RENDERING.md) before comparing their figures.
+
+```sh
+GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEscaping$' -benchmem -benchtime=200ms -count=5 -cpu=1 .
+GOMAXPROCS=1 go test -run '^$' -bench . -benchmem -benchtime=200ms -count=5 -cpu=1 ./internal/syntax ./internal/buffer
+go test -run '^$' -bench '^BenchmarkEncoderParallel$' -benchmem -benchtime=200ms -count=5 -cpu=1,4,8 .
 ```
