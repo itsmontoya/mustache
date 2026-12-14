@@ -130,6 +130,35 @@ func Test_Encoder_EncodeReflectedReuse(t *testing.T) {
 	}
 }
 
+func Test_Encoder_EncodeReflectedConcurrent(t *testing.T) {
+	tmpl, err := Parse([]byte("{{Name}}{{#Items}}[{{.}}]{{/Items}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 16; i++ {
+		t.Run("cold cache", func(t *testing.T) {
+			t.Parallel()
+			value := struct {
+				Name  string
+				Items []uint16
+			}{Name: t.Name(), Items: []uint16{1, 2}}
+			var out bytes.Buffer
+			enc := NewEncoder(&out)
+			for j := 0; j < 20; j++ {
+				out.Reset()
+				if renderErr := enc.Encode(tmpl, &value); renderErr != nil {
+					t.Fatal(renderErr)
+				}
+
+				if got, want := out.String(), value.Name+"[1][2]"; got != want {
+					t.Errorf("Encode = %q, want %q", got, want)
+				}
+			}
+		})
+	}
+}
+
 func Test_Encoder_EncodeReflectedPartial(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "part"), []byte("partial{{Name}}"), 0o600); err != nil {

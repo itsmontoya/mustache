@@ -27,6 +27,19 @@ func Test_Value_Lookup(t *testing.T) {
 		}{"hidden"}, key: "Name"},
 		{name: "embedded", data: struct{ Embedded }{Embedded{"Go"}}, key: "Name", want: "Go"},
 		{name: "nil embedded", data: struct{ *Embedded }{}, key: "Name"},
+		{name: "named embedded", data: struct {
+			Embedded `mustache:"person"`
+		}{Embedded{"Go"}}, key: "person.Name", want: "Go"},
+		{name: "hidden promotion", data: struct {
+			Embedded `mustache:"person"`
+		}{Embedded{"Go"}}, key: "Name"},
+		{name: "ignored embedded", data: struct {
+			Embedded `mustache:"-"`
+		}{Embedded{"Go"}}, key: "Name"},
+		{name: "duplicate tags", data: struct {
+			One string `mustache:"name"`
+			Two string `mustache:"name"`
+		}{"one", "two"}, key: "name"},
 		{name: "map", data: map[string]string{"name": "Go"}, key: "name", want: "Go"},
 		{name: "named key", data: map[key]string{"name": "Go"}, key: "name", want: "Go"},
 		{name: "interface key", data: map[interface{}]string{"name": "Go"}, key: "name", want: "Go"},
@@ -45,6 +58,34 @@ func Test_Value_Lookup(t *testing.T) {
 			v := c.MakeValue(tt.data).Lookup(tt.key)
 			if !reflect.DeepEqual(v.Interface(), tt.want) {
 				t.Errorf("lookup = %#v, want %#v", v.Interface(), tt.want)
+			}
+		})
+	}
+}
+
+func Test_Value_Empty(t *testing.T) {
+	c := NewCache(reflect.TypeFor[fmt.Stringer]())
+	var tests = []struct {
+		value interface{}
+		empty bool
+	}{
+		{empty: true},
+		{value: false, empty: true},
+		{value: "", empty: true},
+		{value: map[string]string{}, empty: true},
+		{value: []int{}, empty: true},
+		{value: [0]int{}, empty: true},
+		{value: 0},
+		{value: complex(0, 0)},
+		{value: struct{}{}},
+		{value: true},
+		{value: [1]int{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%T", tt.value), func(t *testing.T) {
+			if empty, ok := c.MakeValue(tt.value).Empty(); !ok || empty != tt.empty {
+				t.Errorf("Empty = %t, %t; want %t, true", empty, ok, tt.empty)
 			}
 		})
 	}

@@ -9,7 +9,7 @@ import (
 func makeFields(t reflect.Type) (out map[string][]int) {
 	out = make(map[string][]int)
 	for _, f := range reflect.VisibleFields(t) {
-		if !f.IsExported() {
+		if !f.IsExported() || !isVisible(t, f.Index) {
 			continue
 		}
 
@@ -21,11 +21,8 @@ func makeFields(t reflect.Type) (out map[string][]int) {
 			name = f.Name
 		}
 
-		if previous, found := out[name]; found && len(previous) <= len(f.Index) {
-			if len(previous) == len(f.Index) {
-				out[name] = nil
-			}
-
+		if _, found := out[name]; found {
+			out[name] = nil
 			continue
 		}
 
@@ -33,6 +30,22 @@ func makeFields(t reflect.Type) (out map[string][]int) {
 	}
 
 	return out
+}
+
+func isVisible(t reflect.Type, index []int) (out bool) {
+	for _, i := range index[:len(index)-1] {
+		f := t.Field(i)
+		if name, _, _ := strings.Cut(f.Tag.Get("mustache"), ","); name != "" {
+			return false
+		}
+
+		t = f.Type
+		if t.Kind() == reflect.Pointer {
+			t = t.Elem()
+		}
+	}
+
+	return true
 }
 
 func makeKey(key string, t reflect.Type) (out reflect.Value, ok bool) {

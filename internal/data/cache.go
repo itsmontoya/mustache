@@ -13,7 +13,7 @@ func NewCache(provider reflect.Type) (out *Cache) {
 	return out
 }
 
-// Cache shares immutable type descriptions across concurrent renders.
+// Cache shares type descriptions and converted lookup keys across concurrent renders.
 type Cache struct {
 	provider reflect.Type
 	types    sync.Map

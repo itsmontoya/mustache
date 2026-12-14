@@ -1,6 +1,9 @@
 package data
 
-import "reflect"
+import (
+	"reflect"
+	"sync"
+)
 
 func newDescription(t, provider reflect.Type) (out *description) {
 	out = new(description)
@@ -17,6 +20,7 @@ type description struct {
 	kind     reflect.Kind
 	provider bool
 	fields   map[string][]int
+	keys     sync.Map
 }
 
 func (d *description) lookup(v reflect.Value, key string) (out reflect.Value) {
@@ -38,10 +42,20 @@ func (d *description) lookup(v reflect.Value, key string) (out reflect.Value) {
 			return v
 		}
 	case reflect.Map:
-		if k, ok := makeKey(key, v.Type().Key()); ok {
+		if k := d.mapKey(key, v.Type().Key()); k.IsValid() {
 			return v.MapIndex(k)
 		}
 	}
 
 	return out
+}
+
+func (d *description) mapKey(key string, t reflect.Type) (out reflect.Value) {
+	if cached, ok := d.keys.Load(key); ok {
+		return cached.(reflect.Value)
+	}
+
+	out, _ = makeKey(key, t)
+	cached, _ := d.keys.LoadOrStore(key, out)
+	return cached.(reflect.Value)
 }
