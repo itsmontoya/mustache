@@ -184,7 +184,7 @@ go test ./...
 go vet ./...
 ```
 
-See [TESTING.md](TESTING.md) for race checks, coverage measurement, benchmarks, and the remaining gaps behind the current 98.6% statement coverage. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
+See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the remaining gaps behind the current 98.6% statement coverage. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
 
 ## License
 

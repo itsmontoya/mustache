@@ -9,7 +9,7 @@ go test -count=1 -race -covermode=atomic -coverprofile=/tmp/mustache-coverage.ou
 go tool cover -func=/tmp/mustache-coverage.out
 ```
 
-Tests assert rendered output, supported value conversions, section behavior, syntax errors, partial-file failures, provider errors, callback behavior, and concurrent rendering. Existing comparison benchmarks can be smoke-tested with `go test -run '^$' -bench . -benchtime=1x ./...`; this is a correctness check, not a performance measurement.
+Tests assert rendered output, supported value conversions, section behavior, syntax errors, partial-file failures, provider errors, callback behavior, and concurrent rendering. Comparison benchmarks live in the separate [benchmarks](benchmarks/README.md) module. From that directory, run `go test -run '^$' -bench . -benchtime=1x ./...` for a correctness smoke check; see its documentation for repeated measurements and recorded baseline results.
 
 Statement coverage is **98.6% (482 of 489 statements)**, up from about 51% after repairing the original test suite. The seven uncovered statements are:
 

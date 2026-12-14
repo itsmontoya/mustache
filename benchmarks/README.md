@@ -1,0 +1,26 @@
+# Benchmarks
+
+This module compares `github.com/itsmontoya/mustache` with the pinned `github.com/hoisie/mustache` revision in [go.mod](go.mod). The local module is replaced with the parent checkout. Keep this module separate so comparison tooling does not add a dependency to the library.
+
+Run from this directory:
+
+```sh
+go test ./...
+go test -race ./...
+go test -run '^$' -bench . -benchtime=1x ./...
+GOMAXPROCS=1 go test -run '^$' -bench . -benchmem -benchtime=200ms -count=5 -cpu=1 ./... > results/baseline.txt
+```
+
+The one-iteration run is a correctness smoke check. The repeated run measures steady-state performance without race or coverage instrumentation. Close other intensive workloads and use the same machine, Go version, CPU setting, and benchmark revision when comparing changes. Record results before and after a change; avoid comparing timing from different CI runners.
+
+The suite covers literal text, scalar and repeated values, sparse and dense escaping, unescaped text, numeric formatting, missing values, sections, inverted sections, nested sections, 10- and 100-element lists, and a larger template. Every fixture verifies the rendered output for both implementations before timing. Fixtures are also checked by normal tests and CI.
+
+- `BenchmarkParse` measures parsing an already resident template. Conversion to local source bytes and validation are excluded from timing.
+- `BenchmarkRender` parses once and measures rendering to an owned string. The local callback copies its borrowed bytes into a string; hoisie returns a string directly. This includes output ownership costs in both implementations.
+- `BenchmarkParseRender` measures parsing and rendering on every iteration, using the actual `Parse` and `Template.Render` APIs rather than the local package-level no-op `Render`.
+
+Data setup, expected-output checks, and warm-up renders are outside the measured region. Both implementations receive the same raw maps and lists. No custom local provider is used to give one implementation a different workload. Escaping differs: the local implementation emits numeric entities for `<`, `>`, and `&`, while hoisie emits named entities. Escaping fixtures assert each representation explicitly, and consequently their output sizes differ. Throughput reports source bytes for parsing and combined operations, and each implementation's output bytes for rendering.
+
+These benchmarks measure successful, single-threaded in-memory operations. They do not establish Mustache specification conformance or measure file I/O, failure paths, cold-start latency, or concurrent scalability. The results are measurements on one host, not universal performance guarantees.
+
+See [BASELINE.md](BASELINE.md) for the recorded environment, sample medians, and raw results.
