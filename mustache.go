@@ -195,6 +195,11 @@ func (p *parser) parse() (err error) {
 		}
 	}
 
+	if p.state == stateError {
+		err = ErrInvalidSyntax
+		goto END
+	}
+
 	if p.start > -1 {
 		p.tkns = append(p.tkns, tmplToken{
 			start: p.start,
@@ -206,7 +211,7 @@ END:
 	bp.Put(p.kbuf)
 	p.kbuf = nil
 	p.tmpl = nil
-	return
+	return err
 }
 
 func (p *parser) rootStart(b byte) {
@@ -546,6 +551,7 @@ func (p *parser) tmplClosing(b byte) {
 	}
 
 	p.tkns = append(p.tkns, st)
+	p.state = stateRootStart
 
 END:
 	if f != nil {
@@ -555,7 +561,6 @@ END:
 	p.kbuf.Reset()
 	p.start = -1
 	p.kstart = -1
-	p.state = stateRootStart
 }
 
 func findSectionEnd(in []byte) (start, i int) {

@@ -149,3 +149,63 @@ func Test_findSectionEnd(t *testing.T) {
 		})
 	}
 }
+
+func TestParsePartialErrors(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "invalid.mustache"), []byte("{{!}} trailing"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var sources = []string{
+		"{{>missing.mustache}}",
+		"{{>missing.mustache}} tail",
+		"{{>invalid.mustache}}",
+		"{{>invalid.mustache}} tail",
+	}
+
+	for _, src := range sources {
+		t.Run(src, func(t *testing.T) {
+			tmpl, err := Parse([]byte(src), dir)
+			if !errors.Is(err, ErrInvalidSyntax) || tmpl != nil {
+				t.Errorf("Parse(%q) = (%v, %v), want (nil, ErrInvalidSyntax)", src, tmpl, err)
+			}
+		})
+	}
+}
+
+func TestParseInvalidFinalByte(t *testing.T) {
+	var sources = []string{
+		"{{!",
+		"{{a!",
+		"{{a x",
+		"{{a}x",
+		"{{{!",
+		"{{{a!",
+		"{{{a x",
+		"{{{a}x",
+		"{{{a}}x",
+		"{{#!",
+		"{{#a!",
+		"{{#a x",
+		"{{#a}x",
+		"{{#a}}",
+		"{{^!",
+		"{{^a!",
+		"{{^a x",
+		"{{^a}x",
+		"{{^a}}",
+		"{{>!",
+		"{{>a!",
+		"{{>a x",
+		"{{>a}x",
+	}
+
+	for _, src := range sources {
+		t.Run(src, func(t *testing.T) {
+			tmpl, err := Parse([]byte(src), "")
+			if !errors.Is(err, ErrInvalidSyntax) || tmpl != nil {
+				t.Errorf("Parse(%q) = (%v, %v), want (nil, ErrInvalidSyntax)", src, tmpl, err)
+			}
+		})
+	}
+}
