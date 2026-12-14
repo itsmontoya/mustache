@@ -28,3 +28,5 @@ See [BASELINE.md](BASELINE.md) for the recorded environment, sample medians, and
 The [stdlib comparison](STDLIB.md) records rendering measurements after replacing the library dependencies, with the original baseline preserved.
 
 The original [baseline](BASELINE.md) and [stdlib comparison](STDLIB.md) were measured before the encoder API. Their raw results and harness revisions remain unchanged; current runs use the encoder.
+
+The [encoder comparison](ENCODER.md) records the current writer-based API alongside the historical callback baselines and a repeated hoisie control.

@@ -7,6 +7,7 @@ type outputWriter struct {
 	calls int
 }
 
+// Write records output and simulates short writes or failures.
 func (w *outputWriter) Write(b []byte) (n int, err error) {
 	w.calls++
 	n = len(b)
