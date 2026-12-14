@@ -45,22 +45,8 @@ func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cach
 }
 
 func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache) (err error) {
-	var ok bool
-	if v, ok = v.Indirect(); !ok {
-		return ErrUnsupportedType
-	}
-
 	if v.Provider() {
-		a, valid := v.Interface().(Marshaler)
-		if !valid {
-			return ErrUnsupportedType
-		}
-
-		return render(t, a, buf, cache)
-	}
-
-	if _, ok = v.Empty(); !ok {
-		return ErrUnsupportedType
+		return renderProvider(t, v, buf, cache)
 	}
 
 	r := rp.Get()
@@ -68,8 +54,16 @@ func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache 
 	r.t = t
 	r.buf = buf
 	r.cache = cache
-	r.value = v
-	return r.render(nil)
+	return r.renderValue(v)
+}
+
+func renderProvider(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache) (err error) {
+	a, valid := v.Interface().(Marshaler)
+	if !valid {
+		return ErrUnsupportedType
+	}
+
+	return render(t, a, buf, cache)
 }
 
 func writeEscaped[T ~string | ~[]byte](buf *bytes.Buffer, in T) {

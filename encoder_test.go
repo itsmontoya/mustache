@@ -112,6 +112,20 @@ func Test_Encoder_EncodeReflectionErrors(t *testing.T) {
 	}
 }
 
+func Test_Encoder_EncodeMixedContexts(t *testing.T) {
+	items := []interface{}{
+		StringMap{"Name": "adapter"},
+		struct{ Name string }{"field"},
+		reflectionProvider{Name: "ignored"},
+		&struct{ Name string }{"pointer"},
+		map[string]interface{}{"Name": "map"},
+		nil,
+	}
+	if err := test([]byte("{{#.}}[{{Name}}]{{/.}}"), items, "[adapter][field][custom][pointer][map][]"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func Test_Encoder_EncodeCyclicSections(t *testing.T) {
 	var cycle interface{}
 	cycle = &cycle
