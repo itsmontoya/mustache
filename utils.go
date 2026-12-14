@@ -44,6 +44,7 @@ func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cach
 	return a.MarshalMustache(r)
 }
 
+// renderReflected receives a context already resolved and checked by its caller.
 func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache) (err error) {
 	if v.Provider() {
 		return renderProvider(t, v, buf, cache)
@@ -54,7 +55,8 @@ func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache 
 	r.t = t
 	r.buf = buf
 	r.cache = cache
-	return r.renderValue(v)
+	r.value = v
+	return r.render(nil)
 }
 
 func renderProvider(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache) (err error) {
