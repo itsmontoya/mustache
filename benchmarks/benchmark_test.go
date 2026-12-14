@@ -84,13 +84,13 @@ func BenchmarkRender(b *testing.B) {
 
 				checkLocal(b, w, tmpl)
 				var out strings.Builder
-				enc := local.NewEncoder(&out, tmpl)
+				enc := local.NewEncoder(&out)
 				b.ReportAllocs()
 				b.SetBytes(int64(len(w.want)))
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
 					out.Reset()
-					if err = enc.Encode(w.data); err != nil {
+					if err = enc.Encode(tmpl, w.data); err != nil {
 						b.Fatal(err)
 					}
 
@@ -141,8 +141,8 @@ func BenchmarkParseRender(b *testing.B) {
 					}
 
 					out.Reset()
-					enc := local.NewEncoder(&out, tmpl)
-					if err = enc.Encode(w.data); err != nil {
+					enc := local.NewEncoder(&out)
+					if err = enc.Encode(tmpl, w.data); err != nil {
 						b.Fatal(err)
 					}
 

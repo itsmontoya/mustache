@@ -49,8 +49,8 @@ func makeWorkloads() (out []workload) {
 func checkLocal(tb testing.TB, w workload, tmpl *local.Template) {
 	tb.Helper()
 	var out strings.Builder
-	enc := local.NewEncoder(&out, tmpl)
-	if err := enc.Encode(w.data); err != nil {
+	enc := local.NewEncoder(&out)
+	if err := enc.Encode(tmpl, w.data); err != nil {
 		tb.Fatal(err)
 	}
 
