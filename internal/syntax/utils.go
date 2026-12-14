@@ -74,7 +74,7 @@ func findSectionEnd(in []byte) (start, end int) {
 				state = scanKeyEnd
 			case b == charRCurly:
 				state = scanCloseEnd
-			case !isChar(b):
+			case !isChar(b) && b != charPeriod:
 				state = scanText
 			}
 		case scanKeyEnd:
@@ -97,7 +97,9 @@ func findSectionEnd(in []byte) (start, end int) {
 }
 
 func isChar(b byte) bool {
-	return (b >= lowerCaseStart && b <= lowerCaseEnd) || (b >= upperCaseStart && b <= upperCaseEnd)
+	return (b >= lowerCaseStart && b <= lowerCaseEnd) ||
+		(b >= upperCaseStart && b <= upperCaseEnd) ||
+		(b >= '0' && b <= '9') || b == '_'
 }
 
 func isWhiteSpace(b byte) bool {
