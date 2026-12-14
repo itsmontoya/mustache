@@ -5,5 +5,5 @@ type StringSlice []string
 
 // Values wraps the slice elements as scalar template data.
 func (s StringSlice) Values() (out []Aficionado) {
-	return sliceValues(s)
+	return wrapValues(s)
 }

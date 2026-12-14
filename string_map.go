@@ -8,7 +8,7 @@ func (m StringMap) MarshalMustache(r *Renderer) (err error) {
 	return r.ForEach(m.Get)
 }
 
-// Get returns the value associated with key.
+// Get returns the string associated with key as bytes.
 func (m StringMap) Get(key string) (v interface{}) {
 	return []byte(m[key])
 }

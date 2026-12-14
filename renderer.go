@@ -70,7 +70,7 @@ func (r *Renderer) processValue(tkn syntax.Value) (err error) {
 }
 
 func (r *Renderer) processSection(tkn syntax.Section) (err error) {
-	s, ok, invalid := r.section(tkn.Key)
+	s, ok, invalid := r.resolveSection(tkn.Key)
 	if invalid {
 		return ErrUnsupportedType
 	}
@@ -97,7 +97,7 @@ func (r *Renderer) processSection(tkn syntax.Section) (err error) {
 	}
 }
 
-func (r *Renderer) section(key string) (out interface{}, ok, invalid bool) {
+func (r *Renderer) resolveSection(key string) (out interface{}, ok, invalid bool) {
 	if r.as != nil {
 		if key != "." {
 			return nil, false, true
@@ -122,7 +122,7 @@ func (r *Renderer) section(key string) (out interface{}, ok, invalid bool) {
 }
 
 func (r *Renderer) processInvertedSection(tkn syntax.InvertedSection) (err error) {
-	s, ok, invalid := r.invertedSection(tkn.Key)
+	s, ok, invalid := r.resolveInvertedSection(tkn.Key)
 	if invalid {
 		return ErrUnsupportedType
 	}
@@ -141,7 +141,7 @@ func (r *Renderer) processInvertedSection(tkn syntax.InvertedSection) (err error
 	}
 }
 
-func (r *Renderer) invertedSection(key string) (out interface{}, ok, invalid bool) {
+func (r *Renderer) resolveInvertedSection(key string) (out interface{}, ok, invalid bool) {
 	var v interface{}
 	switch {
 	case r.a != nil:

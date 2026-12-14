@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func Test_errorString(t *testing.T) {
+func Test_errorString_Error(t *testing.T) {
 	const invalid = ErrInvalidSyntax
 	var tests = []struct {
 		value errorString
@@ -20,8 +20,13 @@ func Test_errorString(t *testing.T) {
 		if got := tt.value.Error(); got != tt.want {
 			t.Errorf("Error() = %q, want %q", got, tt.want)
 		}
+	}
+}
 
-		if got := tt.value.Fmt(); !errors.Is(got, tt.value) {
+func Test_errorString_Fmt(t *testing.T) {
+	var values = []errorString{ErrInvalidSyntax, ErrForEachSet, ErrUnsupportedType}
+	for _, v := range values {
+		if got := v.Fmt(); !errors.Is(got, v) {
 			t.Errorf("Fmt() = %v, want the same sentinel value", got)
 		}
 	}

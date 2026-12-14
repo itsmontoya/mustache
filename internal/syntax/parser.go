@@ -7,7 +7,9 @@ import (
 	"github.com/itsmontoya/mustache/internal/buffer"
 )
 
-var bp = buffer.NewPool(32)
+const keyBufferSize = 32
+
+var bp = buffer.NewPool(keyBufferSize)
 
 const (
 	charLCurly      = '{'
@@ -94,53 +96,53 @@ func (p *parser) parse() (err error) {
 func (p *parser) consume(v byte) {
 	switch p.state {
 	case stateRootStart:
-		p.rootStart(v)
+		p.consumeRootStart(v)
 
 	case stateContainerStart:
-		p.containerStart(v)
+		p.consumeContainerStart(v)
 	case stateContainerOpen:
-		p.containerOpen(v)
+		p.consumeContainerOpen(v)
 
 	case stateValueOpen:
-		p.valueOpen(v)
+		p.consumeValueOpen(v)
 	case stateValueEnd:
-		p.valueEnd(v)
+		p.consumeValueEnd(v)
 	case stateValueClosing:
-		p.valueClosing(v, true)
+		p.consumeValueClosing(v, true)
 
 	case stateUnescapedValueStart:
-		p.unescapedValueStart(v)
+		p.consumeUnescapedValueStart(v)
 	case stateUnescapedValueOpen:
-		p.unescapedValueOpen(v)
+		p.consumeUnescapedValueOpen(v)
 	case stateUnescapedValueEnd:
-		p.unescapedValueEnd(v)
+		p.consumeUnescapedValueEnd(v)
 	case stateUnescapedValueClosingA:
-		p.unescapedValueClosing(v)
+		p.consumeUnescapedValueClosing(v)
 	case stateUnescapedValueClosingB:
-		p.valueClosing(v, false)
+		p.consumeValueClosing(v, false)
 
 	case stateSectionStart:
-		p.sectionStart(v)
+		p.consumeSectionStart(v)
 	case stateSectionOpen:
-		p.sectionOpen(v)
+		p.consumeSectionOpen(v)
 	case stateSectionEnd:
-		p.sectionEnd(v)
+		p.consumeSectionEnd(v)
 	case stateSectionClosing:
-		p.sectionClosing(v)
+		p.consumeSectionClosing(v)
 
 	case statePartialStart:
-		p.partialStart(v)
+		p.consumePartialStart(v)
 	case statePartialOpen:
-		p.partialOpen(v)
+		p.consumePartialOpen(v)
 	case statePartialEnd:
-		p.partialEnd(v)
+		p.consumePartialEnd(v)
 	case statePartialClosing:
-		p.partialClosing(v)
+		p.consumePartialClosing(v)
 
 	}
 }
 
-func (p *parser) rootStart(b byte) {
+func (p *parser) consumeRootStart(b byte) {
 	if p.start == -1 {
 		p.start = p.index
 	}
@@ -152,7 +154,7 @@ func (p *parser) rootStart(b byte) {
 	p.state = stateContainerStart
 }
 
-func (p *parser) containerStart(b byte) {
+func (p *parser) consumeContainerStart(b byte) {
 	if b != charLCurly {
 		p.state = stateRootStart
 		return
@@ -166,7 +168,7 @@ func (p *parser) containerStart(b byte) {
 	p.state = stateContainerOpen
 }
 
-func (p *parser) containerOpen(b byte) {
+func (p *parser) consumeContainerOpen(b byte) {
 	switch {
 	case isWhiteSpace(b):
 	case isChar(b), b == charPeriod:
@@ -188,7 +190,7 @@ func (p *parser) containerOpen(b byte) {
 	}
 }
 
-func (p *parser) valueOpen(b byte) {
+func (p *parser) consumeValueOpen(b byte) {
 	switch {
 	case isChar(b):
 	case b == charPeriod:
@@ -203,7 +205,7 @@ func (p *parser) valueOpen(b byte) {
 	}
 }
 
-func (p *parser) valueEnd(b byte) {
+func (p *parser) consumeValueEnd(b byte) {
 	switch {
 	case b == charRCurly:
 		p.state = stateValueClosing
@@ -213,7 +215,7 @@ func (p *parser) valueEnd(b byte) {
 	}
 }
 
-func (p *parser) valueClosing(b byte, escape bool) {
+func (p *parser) consumeValueClosing(b byte, escape bool) {
 	if b != charRCurly {
 		p.state = stateError
 		return
@@ -227,7 +229,7 @@ func (p *parser) valueClosing(b byte, escape bool) {
 	p.closeContainer()
 }
 
-func (p *parser) unescapedValueStart(b byte) {
+func (p *parser) consumeUnescapedValueStart(b byte) {
 	switch {
 	case isWhiteSpace(b):
 	case isChar(b):
@@ -238,7 +240,7 @@ func (p *parser) unescapedValueStart(b byte) {
 	}
 }
 
-func (p *parser) unescapedValueOpen(b byte) {
+func (p *parser) consumeUnescapedValueOpen(b byte) {
 	switch {
 	case isChar(b):
 	case b == charPeriod:
@@ -253,7 +255,7 @@ func (p *parser) unescapedValueOpen(b byte) {
 	}
 }
 
-func (p *parser) unescapedValueEnd(b byte) {
+func (p *parser) consumeUnescapedValueEnd(b byte) {
 	switch {
 	case b == charRCurly:
 		p.state = stateUnescapedValueClosingA
@@ -263,7 +265,7 @@ func (p *parser) unescapedValueEnd(b byte) {
 	}
 }
 
-func (p *parser) unescapedValueClosing(b byte) {
+func (p *parser) consumeUnescapedValueClosing(b byte) {
 	if b != charRCurly {
 		p.state = stateError
 		return
@@ -272,7 +274,7 @@ func (p *parser) unescapedValueClosing(b byte) {
 	p.state = stateUnescapedValueClosingB
 }
 
-func (p *parser) sectionStart(b byte) {
+func (p *parser) consumeSectionStart(b byte) {
 	switch {
 	case isChar(b), b == charPeriod:
 		p.state = stateSectionOpen
@@ -283,7 +285,7 @@ func (p *parser) sectionStart(b byte) {
 	}
 }
 
-func (p *parser) sectionOpen(b byte) {
+func (p *parser) consumeSectionOpen(b byte) {
 	switch {
 	case isChar(b):
 	case b == charPeriod:
@@ -298,7 +300,7 @@ func (p *parser) sectionOpen(b byte) {
 	}
 }
 
-func (p *parser) sectionEnd(b byte) {
+func (p *parser) consumeSectionEnd(b byte) {
 	switch {
 	case b == charRCurly:
 		p.state = stateSectionClosing
@@ -308,7 +310,7 @@ func (p *parser) sectionEnd(b byte) {
 	}
 }
 
-func (p *parser) sectionClosing(b byte) {
+func (p *parser) consumeSectionClosing(b byte) {
 	if b != charRCurly {
 		p.state = stateError
 		return
@@ -338,7 +340,7 @@ func (p *parser) sectionClosing(b byte) {
 	p.closeContainer()
 }
 
-func (p *parser) partialStart(b byte) {
+func (p *parser) consumePartialStart(b byte) {
 	switch {
 	case isChar(b), b == charPeriod:
 		p.state = statePartialOpen
@@ -349,7 +351,7 @@ func (p *parser) partialStart(b byte) {
 	}
 }
 
-func (p *parser) partialOpen(b byte) {
+func (p *parser) consumePartialOpen(b byte) {
 	switch {
 	case isChar(b), b == charPeriod, b == charFSlash:
 	case isWhiteSpace(b):
@@ -363,7 +365,7 @@ func (p *parser) partialOpen(b byte) {
 	}
 }
 
-func (p *parser) partialEnd(b byte) {
+func (p *parser) consumePartialEnd(b byte) {
 	switch {
 	case b == charRCurly:
 		p.state = statePartialClosing
@@ -373,7 +375,7 @@ func (p *parser) partialEnd(b byte) {
 	}
 }
 
-func (p *parser) partialClosing(b byte) {
+func (p *parser) consumePartialClosing(b byte) {
 	if b != charRCurly {
 		p.state = stateError
 		return

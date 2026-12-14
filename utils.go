@@ -188,7 +188,7 @@ func getAficionados(parent Aficionado, values []interface{}) (out []Aficionado, 
 	return out, true, false
 }
 
-func sliceValues[T any](values []T) (out []Aficionado) {
+func wrapValues[T any](values []T) (out []Aficionado) {
 	out = make([]Aficionado, len(values))
 	for i, v := range values {
 		out[i] = Value{v}

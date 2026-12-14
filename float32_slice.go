@@ -5,5 +5,5 @@ type Float32Slice []float32
 
 // Values wraps the slice elements as scalar template data.
 func (s Float32Slice) Values() (out []Aficionado) {
-	return sliceValues(s)
+	return wrapValues(s)
 }
