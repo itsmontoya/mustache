@@ -11,9 +11,10 @@ func (v Value) MarshalMustache(r *Renderer) (err error) {
 }
 
 func (v Value) get(key string) (out interface{}) {
-	if key == "." {
+	switch key {
+	case ".":
 		return v.v
+	default:
+		return nil
 	}
-
-	return nil
 }

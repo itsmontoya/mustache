@@ -122,11 +122,12 @@ func getAficionado(parent Aficionado, value interface{}) (a Aficionado, ok, inva
 	case Aficionado:
 		return v, true, false
 	case bool:
-		if v {
+		switch v {
+		case true:
 			return parent, true, false
+		default:
+			return nil, true, false
 		}
-
-		return nil, true, false
 	case map[string]string:
 		return StringMap(v), true, false
 	case map[string]interface{}:
@@ -240,9 +241,10 @@ func getInvertedSection(parent Aficionado, value interface{}) (s interface{}, ok
 		return nil, false, true
 	}
 
-	if empty {
+	switch empty {
+	case true:
 		return parent, true, false
+	default:
+		return nil, false, false
 	}
-
-	return nil, false, false
 }
