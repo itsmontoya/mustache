@@ -170,7 +170,7 @@ Pass a template containing `{{name}}` and `User{Name: "Gopher"}` to `Encoder.Enc
 - Comments, delimiter changes, lambdas, and the `{{&name}}` unescaped form are unsupported. Use triple braces for unescaped values.
 - Built-in maps use exact keys. Section bodies receive the selected section value without a parent-context lookup stack.
 - Parser validation is incomplete: some unfinished tags and mismatched section names may be accepted.
-- `ErrUnsupportedType` identifies unsupported data, including `[]Aficionado{nil}`, and `ErrInvalidSyntax` identifies parser failures. Missing or invalid partial files return `ErrInvalidSyntax`.
+- `ErrUnsupportedType` identifies unsupported data, including `[]Aficionado{nil}`, and `ErrInvalidSyntax` identifies parser failures. Missing or invalid partial files match `ErrInvalidSyntax` through `errors.Is`.
 
 ## Migrating from callback rendering
 

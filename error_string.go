@@ -3,7 +3,7 @@ package mustache
 import "fmt"
 
 const (
-	// ErrInvalidSyntax is returned when syntax is invalid
+	// ErrInvalidSyntax identifies invalid templates, including partial-file failures.
 	ErrInvalidSyntax = errorString("invalid syntax")
 
 	// ErrForEachSet reports a repeated Renderer.ForEach call.
