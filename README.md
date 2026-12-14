@@ -252,65 +252,84 @@ Rendering errors from built-in map providers, root lists, and list sections now 
 
 ## Benchmarks
 
-Measured on 2026-12-14 using an Apple M3, macOS 26.5.2, Go 1.27.3 (`darwin/arm64`), one Go CPU, and default GC/memory-limit settings. The local production code is from `69e2cf8`; the comparison harness is unchanged, and `hoisie/mustache` is pinned to `6375acf62c69` (`v0.0.0-20160804235033-6375acf62c69`) in [benchmarks/go.mod](benchmarks/go.mod). Tables report medians of five 200 ms samples run sequentially without race or coverage instrumentation. Lower values are better; small timing differences do not establish statistical significance.
+Measured on 2026-12-14 using an Apple M3, macOS 26.5.2, Go 1.27.3 (`darwin/arm64`), one Go CPU, and default GC/memory-limit settings. Local library source is `56bb811`; [cbroglie/mustache v1.4.2](https://github.com/cbroglie/mustache/tree/v1.4.2) is pinned in [benchmarks/go.mod](benchmarks/go.mod). The standard-library engines use Go 1.27.3. Tables report medians of five 200 ms samples, run sequentially without race or coverage instrumentation. Small timing differences do not establish statistical significance.
 
-The [optimization report](benchmarks/RENDERING.md) records before/after results for map lookup, reflection, list rendering, escaping, parsing, partials, buffer retention, and parallel rendering, including measured regressions and memory tradeoffs.
+### Rendering compared with cbroglie and Go templates
 
-### Rendering compared with hoisie/mustache
+All four engines render equivalent fixtures from raw maps/lists into owned strings through a reset `strings.Builder`. Local rendering uses `Encoder.Encode`, cbroglie uses `Template.FRender`, and Go templates use `Template.Execute`. Parsing, setup, output validation, and the first execution are outside the render timer. No custom local providers are substituted.
 
-Both libraries render the same templates and raw maps/lists to owned strings after parsing and warm-up. Local rendering reuses an encoder with a `strings.Builder` reset per operation; hoisie returns a string. Construction and output checks are outside the render timer. Common interface-valued maps use direct local key lookups, including maps inside lists. No custom providers are substituted for the comparison.
+`text/template + html` applies the built-in `html` function to every escaped Mustache interpolation; these figures include explicit escaping rather than raw text execution. `html/template` uses contextual auto-escaping. Its unescaped fixture receives a preconstructed `html.HTML` value for the same trusted payload. The local library emits numeric entities for `<`, `>`, and `&`; the other engines emit named entities, so escaping output lengths differ. All expected representations are checked before timing.
 
-| Workload | Local ns/op | Hoisie ns/op | Local B/op | Hoisie B/op | Local allocs/op | Hoisie allocs/op |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Literal | 51.24 | 75.56 | 16 | 168 | 1 | 5 |
-| Value | 118.7 | 186.3 | 16 | 216 | 1 | 9 |
-| RepeatedValues | 810.3 | 1836 | 112 | 1160 | 1 | 70 |
-| Escaped | 205.2 | 302.5 | 80 | 456 | 1 | 10 |
-| EscapeDense | 1887 | 3011 | 2048 | 6712 | 1 | 14 |
-| Unescaped | 107.4 | 159.2 | 16 | 200 | 1 | 7 |
-| Numbers | 255.3 | 458.4 | 16 | 312 | 1 | 17 |
-| MissingValue | 103.6 | 115 | 16 | 184 | 1 | 6 |
-| Section | 201.9 | 304.2 | 16 | 288 | 1 | 13 |
-| Inverted | 130.4 | 180.6 | 8 | 232 | 1 | 9 |
-| LargeTemplate | 5843 | 14796 | 3072 | 17432 | 1 | 523 |
-| List10 | 1031 | 1823 | 160 | 1896 | 1 | 62 |
-| List100 | 9486 | 15810 | 1536 | 17304 | 1 | 518 |
-| NestedSections | 388.8 | 597.8 | 16 | 496 | 1 | 23 |
+Time in **ns/op**; lower is better:
 
-Local rendering allocates less in these fixtures, with one allocation for owned output. Escaping fixtures have different output lengths: local rendering emits numeric entities for `<`, `>`, and `&`, while hoisie emits named entities. Both representations are checked explicitly before timing.
+| Workload | Local | cbroglie | text/template + html | html/template |
+| --- | ---: | ---: | ---: | ---: |
+| Literal | 49.64 | 54.46 | 55.82 | 59.32 |
+| Value | 116.6 | 187.7 | 441.4 | 451.3 |
+| RepeatedValues | 807.8 | 2069 | 5760 | 6117 |
+| Escaped | 205.1 | 415.8 | 665.1 | 626 |
+| EscapeDense | 1789 | 5366 | 5569 | 5091 |
+| Unescaped | 104.9 | 142.3 | 163.8 | 404.1 |
+| Numbers | 250.4 | 467.6 | 1335 | 1421 |
+| MissingValue | 112.2 | 107.2 | 131.6 | 423.4 |
+| Section | 193.8 | 335.3 | 525 | 546.8 |
+| Inverted | 130 | 185.3 | 321.7 | 337.8 |
+| LargeTemplate | 5935 | 17964 | 49065 | 48922 |
+| List10 | 1046 | 2079 | 4182 | 4230 |
+| List100 | 9476 | 18670 | 41067 | 40786 |
+| NestedSections | 374.8 | 686.7 | 1008 | 1048 |
 
-The [raw comparison samples](benchmarks/results/rendering-comparison-after.txt) include every render fixture. Parsing uses resident source; combined benchmarks include local encoder construction and an owned output string. Those paths are covered by the benchmark smoke check, while the [optimization report](benchmarks/RENDERING.md) separately measures literal/nested parsing and partial file I/O. These results do not demonstrate Mustache specification conformance or guarantee performance on other hosts. See the [benchmark methodology](benchmarks/README.md) for fixture details and historical results.
+Memory per operation, shown as **B/op / allocs/op**:
+
+| Workload | Local | cbroglie | text/template + html | html/template |
+| --- | ---: | ---: | ---: | ---: |
+| Literal | 16 / 1 | 56 / 3 | 144 / 3 | 144 / 3 |
+| Value | 16 / 1 | 112 / 8 | 264 / 10 | 296 / 11 |
+| RepeatedValues | 112 / 1 | 1056 / 71 | 2168 / 103 | 2680 / 119 |
+| Escaped | 80 / 1 | 552 / 15 | 624 / 17 | 568 / 14 |
+| EscapeDense | 2048 / 1 | 9824 / 19 | 7816 / 21 | 6096 / 14 |
+| Unescaped | 16 / 1 | 88 / 5 | 176 / 5 | 256 / 9 |
+| Numbers | 16 / 1 | 208 / 16 | 504 / 25 | 600 / 28 |
+| MissingValue | 16 / 1 | 80 / 5 | 168 / 5 | 280 / 10 |
+| Section | 16 / 1 | 216 / 13 | 296 / 12 | 328 / 13 |
+| Inverted | 8 / 1 | 152 / 8 | 224 / 8 | 224 / 8 |
+| LargeTemplate | 3072 / 1 | 14616 / 524 | 22897 / 780 | 26993 / 908 |
+| List10 | 160 / 1 | 1776 / 64 | 1816 / 71 | 2136 / 81 |
+| List100 | 1536 / 1 | 17088 / 521 | 16760 / 615 | 19960 / 715 |
+| NestedSections | 16 / 1 | 424 / 23 | 472 / 21 | 536 / 23 |
+
+The [full comparison report](benchmarks/COMPARISON.md) includes parsing and parse-plus-render results, version details, methodology, and raw samples. Go's templates use native `with`, `range`, and `if not` syntax; source lengths and feature sets differ from Mustache. `html/template`'s first execution performs contextual-escaping work, which is included in the combined benchmark and excluded from warmed rendering. These measurements cover successful single-threaded in-memory fixtures, not general syntax conformance or performance guarantees on other hosts.
 
 ### Reflection and provider costs
 
-These local fixtures reuse preconstructed data and write to `io.Discard`, excluding owned-string output costs. Warm rows reuse a parsed template and encoder after output validation. The cold row parses a fresh template and builds its first metadata on every operation, so it includes parsing as well as first rendering. These numbers are separate from the hoisie comparison above.
+These local fixtures write to `io.Discard`, excluding ownership of an output string. Warm rows reuse preconstructed data, a parsed template, and an encoder after output validation. The cold row parses a new template and constructs its first metadata on every operation. These figures are separate from the four-engine comparison above.
 
 | Workload | ns/op | B/op | allocs/op |
 | --- | ---: | ---: | ---: |
-| Struct | 125.6 | 0 | 0 |
-| StructPointer | 131.3 | 0 | 0 |
-| TypedList100 | 4743 | 0 | 0 |
-| ProviderList100 | 4218 | 0 | 0 |
-| RawMap | 143.1 | 0 | 0 |
-| Provider | 67.4 | 0 | 0 |
-| Array | 188 | 0 | 0 |
-| Cold parse + first render | 1095 | 2123 | 31 |
+| Struct | 127.3 | 0 | 0 |
+| StructPointer | 132.4 | 0 | 0 |
+| TypedList100 | 4798 | 0 | 0 |
+| ProviderList100 | 4329 | 0 | 0 |
+| RawMap | 146.9 | 0 | 0 |
+| Provider | 68.29 | 0 | 0 |
+| Array | 188.9 | 0 | 0 |
+| Cold parse + first render | 1096 | 2123 | 31 |
 
-Struct, StructPointer, RawMap, and Provider each render `{{Name}}/{{Count}}`; Provider uses `InterfaceMap`. TypedList100 and ProviderList100 each render one name per item, using a typed struct slice and a provider slice respectively. Warm zero-allocation results apply to these fixtures: buffer growth, pool misses, caller-side boxing, complex-number formatting, and other map types can allocate. See the [raw root samples](benchmarks/results/rendering-root-after.txt), [current optimization report](benchmarks/RENDERING.md), and [historical reflection measurements](benchmarks/REFLECTION.md).
+Struct, StructPointer, RawMap, and Provider render `{{Name}}/{{Count}}`; Provider uses `InterfaceMap`. The list fixtures render one name per item through typed structs or providers. Warm zero-allocation results apply to these fixtures; growth, pool misses, caller-side boxing, complex formatting, and other map types can allocate. See the [raw reflection samples](benchmarks/results/cbroglie-stdlib-reflection.txt) and [historical optimization report](benchmarks/RENDERING.md).
 
 ### Reproducing the measurements
 
 From the repository root:
 
 ```sh
-# Same raw map/list workloads for both libraries; includes output ownership.
+# Four engines; owned output strings. Use -bench . for all three phases.
 (cd benchmarks && GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkRender$' -benchmem -benchtime=200ms -count=5 -cpu=1 ./...)
 
 # Local reflection/provider workloads writing to io.Discard.
 GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -benchtime=200ms -count=5 -cpu=1 .
 ```
 
-Close other intensive workloads and compare runs on the same machine and Go version. The comparison dependency stays in the separate benchmark module; the library uses only the standard library.
+Close other intensive workloads and compare runs on the same machine and Go version. External comparison dependencies stay in the separate benchmark module; the library uses only the standard library. Historical hoisie measurements remain in the [benchmark archive](benchmarks/README.md).
 
 ## Development
 
@@ -321,7 +340,7 @@ go test ./...
 go vet ./...
 ```
 
-See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the current statement coverage and remaining gaps. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
+See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the current statement coverage and remaining gaps. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `cbroglie/mustache`, `text/template`, and `html/template` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
 
 The root package owns the public encoder, template, renderer, and data adapters. [internal/syntax](internal/syntax) owns parsing and partial loading; [internal/data](internal/data) owns cached reflection; [internal/buffer](internal/buffer) owns buffer reuse. Primary types keep their definitions and methods in one file, and each package's standalone helpers live in `utils.go`.
 

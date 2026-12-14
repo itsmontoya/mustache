@@ -1,0 +1,45 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/mustache
+cpu: Apple M3
+BenchmarkEncoderReflection/Struct         	 1900141	       126.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Struct         	 1876771	       127.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Struct         	 1889438	       127.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Struct         	 1890622	       129.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Struct         	 1864629	       127.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer  	 1813720	       132.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer  	 1820258	       131.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer  	 1820511	       132.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer  	 1811708	       131.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer  	 1822528	       132.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100   	   49858	      4810 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100   	   49934	      4801 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100   	   49844	      4796 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100   	   50119	      4798 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100   	   50060	      4797 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100         	   55269	      4352 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100         	   55617	      4347 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100         	   55496	      4329 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100         	   55615	      4319 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100         	   54955	      4320 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                  	 1647288	       143.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                  	 1676451	       147.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                  	 1681654	       142.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                  	 1657404	       149.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                  	 1675969	       146.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider                	 3459946	        68.39 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider                	 3539073	        67.93 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider                	 3522008	        68.29 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider                	 3505105	        68.25 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider                	 3528532	        68.60 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                   	 1273584	       191.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                   	 1271985	       188.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                   	 1277145	       187.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                   	 1280103	       188.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                   	 1272343	       190.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflectionCold                     	  228991	      1074 ns/op	    2123 B/op	      31 allocs/op
+BenchmarkEncoderReflectionCold                     	  219751	      1099 ns/op	    2123 B/op	      31 allocs/op
+BenchmarkEncoderReflectionCold                     	  219543	      1096 ns/op	    2123 B/op	      31 allocs/op
+BenchmarkEncoderReflectionCold                     	  219793	      1094 ns/op	    2123 B/op	      31 allocs/op
+BenchmarkEncoderReflectionCold                     	  219506	      1106 ns/op	    2123 B/op	      31 allocs/op
+PASS
