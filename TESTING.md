@@ -11,7 +11,7 @@ go tool cover -func=/tmp/mustache-coverage.out
 
 Tests assert rendered output, supported value conversions, section behavior, syntax errors, partial-file failures, provider errors, callback behavior, and concurrent rendering. Comparison benchmarks live in the separate [benchmarks](benchmarks/README.md) module. From that directory, run `go test -run '^$' -bench . -benchtime=1x ./...` for a correctness smoke check; see its documentation for repeated measurements and recorded baseline results.
 
-Statement coverage is **98.6% (482 of 489 statements)**, up from about 51% after repairing the original test suite. The seven uncovered statements are:
+Statement coverage is **98.6% (508 of 515 statements)**, up from about 51% after repairing the original test suite. The seven uncovered statements are:
 
 | Location | Remaining statements | Reason |
 | --- | ---: | --- |

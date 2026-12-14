@@ -1,6 +1,6 @@
 # Mustache &emsp; [![GoDoc][GoDoc Badge]][GoDoc URL] [![Coverage][Coverage Badge]][Coverage URL] [![CI][CI Badge]][CI URL] [![Go Version][Go Version Badge]][Go Version URL]
 
-Mustache is a Go template parser and renderer with escaped values, sections, inverted sections, file partials, and custom data providers. It implements a subset of Mustache syntax.
+Mustache is a Go template parser and renderer with escaped values, sections, inverted sections, file partials, and custom data providers. It implements a subset of Mustache syntax and uses only the Go standard library. External comparison tooling lives in the separate [benchmark module](benchmarks/README.md).
 
 ## Installation
 
