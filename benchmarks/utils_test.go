@@ -48,12 +48,13 @@ func makeWorkloads() (out []workload) {
 
 func checkLocal(tb testing.TB, w workload, tmpl *local.Template) {
 	tb.Helper()
-	var got string
-	if err := tmpl.Render(w.data, func(b []byte) { got = string(b) }); err != nil {
+	var out strings.Builder
+	enc := local.NewEncoder(&out, tmpl)
+	if err := enc.Encode(w.data); err != nil {
 		tb.Fatal(err)
 	}
 
-	if got != w.want {
+	if got := out.String(); got != w.want {
 		tb.Fatalf("local output = %q, want %q", got, w.want)
 	}
 }

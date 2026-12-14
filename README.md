@@ -12,12 +12,13 @@ go get github.com/itsmontoya/mustache
 
 ## Quick start
 
-Parse a template, then render it with a map:
+Parse a template, then create an encoder that writes to an `io.Writer`:
 
 ```go
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"log"
 
@@ -27,7 +28,7 @@ import (
 func main() {
 	var (
 		tmpl *mustache.Template
-		out  string
+		out  bytes.Buffer
 		err  error
 	)
 
@@ -35,13 +36,12 @@ func main() {
 		log.Fatal(err)
 	}
 
-	if err = tmpl.Render(map[string]string{"name": "Gopher"}, func(b []byte) {
-		out = string(b)
-	}); err != nil {
+	enc := mustache.NewEncoder(&out, tmpl)
+	if err = enc.Encode(map[string]string{"name": "Gopher"}); err != nil {
 		log.Fatal(err)
 	}
 
-	fmt.Println(out)
+	fmt.Println(out.String())
 }
 ```
 
@@ -53,9 +53,9 @@ Output:
 
 `Parse(source, baseDir)` takes template bytes and a directory for partial files. Pass `""` when no explicit directory is needed. The parsed template retains the source bytes, so keep them unchanged while using it.
 
-`Template.Render(data, callback)` delivers output to a non-nil callback. Its byte slice belongs to a buffer pool and is valid only during that callback. Convert it to a string or copy it before retaining it. A callback can receive partial output even when rendering returns an error; check the error before using that output.
+`NewEncoder(writer, template)` returns an `*Encoder`. `Encoder.Encode(data)` renders into an internal buffer, then writes the result without adding a newline. Writers can include a `bytes.Buffer`, file, or HTTP response writer. Rendering errors leave the writer untouched. A writer failure may leave partial output; returned write errors wrap the underlying error, and a short write returns a wrapped `io.ErrShortWrite`.
 
-Parse once and reuse the template for subsequent renders. Concurrent rendering is supported when callers keep the template source unchanged and manage their data and callbacks without races.
+Reuse an encoder for sequential calls; output appends to its writer, so reset a buffer yourself when starting a new result. A nil writer or template is reported by `Encode`. Separate encoders may share a parsed template concurrently when its source and shared data stay unchanged and their writers are independently synchronized.
 
 ## Template syntax
 
@@ -77,7 +77,7 @@ This example renders each string through `{{.}}` and supplies an empty-list mess
 ```go
 var (
 	tmpl *mustache.Template
-	out  string
+	out  bytes.Buffer
 	err  error
 )
 
@@ -85,15 +85,14 @@ if tmpl, err = mustache.Parse([]byte("{{#items}}[{{.}}]{{/items}}{{^items}}No it
 	log.Fatal(err)
 }
 
-if err = tmpl.Render(mustache.InterfaceMap{
+enc := mustache.NewEncoder(&out, tmpl)
+if err = enc.Encode(mustache.InterfaceMap{
 	"items": []string{"Go", "Mustache"},
-}, func(b []byte) {
-	out = string(b)
 }); err != nil {
 	log.Fatal(err)
 }
 
-fmt.Println(out) // [Go][Mustache]
+fmt.Println(out.String()) // [Go][Mustache]
 ```
 
 With `"items": []string{}`, the output is `No items`. To iterate a list supplied as the root data, wrap its body in `{{#.}}...{{/.}}`.
@@ -105,7 +104,7 @@ Given `templates/card.mustache` containing `<b>{{name}}</b>`, parse a template w
 ```go
 var (
 	tmpl *mustache.Template
-	out  string
+	out  bytes.Buffer
 	err  error
 )
 
@@ -113,13 +112,12 @@ if tmpl, err = mustache.Parse([]byte("User: {{>card.mustache}}"), "templates"); 
 	log.Fatal(err)
 }
 
-if err = tmpl.Render(mustache.StringMap{"name": "Gopher"}, func(b []byte) {
-	out = string(b)
-}); err != nil {
+enc := mustache.NewEncoder(&out, tmpl)
+if err = enc.Encode(mustache.StringMap{"name": "Gopher"}); err != nil {
 	log.Fatal(err)
 }
 
-fmt.Println(out) // User: <b>Gopher</b>
+fmt.Println(out.String()) // User: <b>Gopher</b>
 ```
 
 Partial paths may contain letters, periods, and forward slashes, such as `parts/card.mustache`. They are joined to the base directory passed to `Parse`. Nested partials use that same base directory. Files are read during parsing; parse again to pick up file changes. Missing files and partial syntax failures return `ErrInvalidSyntax`.
@@ -165,15 +163,20 @@ func (u User) get(key string) (v interface{}) {
 }
 ```
 
-Pass `User{Name: "Gopher"}` to `Template.Render` with a template containing `{{name}}`. Call `ForEach` once per provider invocation; a second call returns `ErrForEachSet`.
+Pass `User{Name: "Gopher"}` to `Encoder.Encode` with a template containing `{{name}}`. Call `ForEach` once per provider invocation; a second call returns `ErrForEachSet`.
 
 ## Current limitations
 
-- The package-level `mustache.Render` function is a no-op placeholder. Use `mustache.Parse` followed by `Template.Render`.
 - Comments, delimiter changes, lambdas, and the `{{&name}}` unescaped form are unsupported. Use triple braces for unescaped values.
 - Built-in maps use exact keys. Section bodies receive the selected section value without a parent-context lookup stack.
 - Parser validation is incomplete: some unfinished tags and mismatched section names may be accepted.
-- `ErrUnsupportedType` identifies unsupported data and `ErrInvalidSyntax` identifies parser failures, but error propagation is incomplete. Built-in map providers and root list rendering discard renderer errors; list sections can overwrite an earlier provider error. A nil error therefore does not guarantee complete output for invalid data.
+- `ErrUnsupportedType` identifies unsupported data and `ErrInvalidSyntax` identifies parser failures. Missing or invalid partial files return `ErrInvalidSyntax`.
+
+## Migrating from callback rendering
+
+Use `mustache.NewEncoder(writer, template).Encode(data)` for new code. `Template.Render` remains as a deprecated compatibility API; its callback receives borrowed bytes that must be copied before retaining them, and it can receive partial output alongside an error. The deprecated package-level `mustache.Render` helper remains a no-op.
+
+Rendering errors from built-in map providers, root lists, and list sections now propagate instead of being discarded or overwritten. Custom providers should return the error from `Renderer.ForEach`, as in the example above.
 
 ## Development
 
@@ -184,7 +187,7 @@ go test ./...
 go vet ./...
 ```
 
-See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the remaining gaps behind the current 98.6% statement coverage. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
+See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the remaining gaps behind the current 98.9% statement coverage. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
 
 ## License
 
