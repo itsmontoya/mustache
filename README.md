@@ -244,7 +244,9 @@ Pass a template containing `{{name}}` and `User{Name: "Gopher"}` to `Encoder.Enc
 
 ## Migrating from callback rendering
 
-Use `mustache.NewEncoder(writer).Encode(template, data)` for new code. `Template.Render` remains as a deprecated compatibility API; its callback receives borrowed bytes that must be copied before retaining them, and it can receive partial output alongside an error. The deprecated package-level `mustache.Render` helper remains a no-op.
+`Template.Render(data, callback)` and the package-level `mustache.Render` helper have been removed. Parse the source with `mustache.Parse`, then render with `mustache.NewEncoder(writer).Encode(template, data)`.
+
+To capture output, use a `bytes.Buffer` as the writer and read its bytes or string after a successful `Encode` call. Rendering errors leave the writer untouched; writer failures may leave partial output.
 
 Rendering errors from built-in map providers, root lists, and list sections now propagate instead of being discarded or overwritten. Custom providers should return the error from `Renderer.ForEach`, as in the example above.
 
