@@ -99,6 +99,33 @@ func TestParseNestedSections(t *testing.T) {
 	}
 }
 
+func Test_parser_sectionEndFallback(t *testing.T) {
+	var tests = []struct {
+		name  string
+		src   string
+		index int
+		start int
+		end   int
+	}{
+		{name: "body", src: "body{{/outer}}tail", start: 4, end: 13},
+		{name: "body after prefix", src: "prefix:body{{/outer}}tail", index: 7, start: 11, end: 20},
+		{name: "nested body", src: "prefix:{{#inner}}x{{/inner}}body{{/outer}}tail", index: 7, start: 32, end: 41},
+		{name: "missing closing tag", src: "prefix:body", index: 7, start: -1, end: -1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Body-only source has no indexed opening tag for its outer section.
+			p := newParser([]byte(tt.src), "")
+			p.index = tt.index
+			start, end := p.sectionEnd()
+			if start != tt.start || end != tt.end {
+				t.Errorf("section end = (%d, %d), want (%d, %d)", start, end, tt.start, tt.end)
+			}
+		})
+	}
+}
+
 func TestParseInvalidSyntax(t *testing.T) {
 	var tests = []struct {
 		name string

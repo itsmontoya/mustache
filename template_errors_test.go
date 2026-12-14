@@ -1,11 +1,12 @@
 package mustache
 
 import (
+	"bytes"
 	"errors"
 	"testing"
 )
 
-func Test_Template_RenderErrors(t *testing.T) {
+func Test_Template_renderDataErrors(t *testing.T) {
 	providerErr := errors.New("provider failed")
 	var tests = []struct {
 		name string
@@ -26,12 +27,12 @@ func Test_Template_RenderErrors(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			var got string
-			if err = tmpl.Render(tt.data, func(b []byte) { got = string(b) }); !errors.Is(err, tt.err) {
-				t.Errorf("Render = %v, want %v", err, tt.err)
+			var out bytes.Buffer
+			if err = tmpl.renderData(tt.data, &out); !errors.Is(err, tt.err) {
+				t.Errorf("renderData = %v, want %v", err, tt.err)
 			}
 
-			if got != "before" {
+			if got := out.String(); got != "before" {
 				t.Errorf("partial output = %q, want before", got)
 			}
 		})

@@ -32,7 +32,7 @@ func (e *Encoder) Encode(tmpl *Template, data interface{}) (err error) {
 
 	buf := tmpl.bp.Get()
 	defer tmpl.bp.Put(buf)
-	if _, err = tmpl.renderData(data, buf); err != nil {
+	if err = tmpl.renderData(data, buf); err != nil {
 		return err
 	}
 

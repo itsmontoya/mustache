@@ -45,34 +45,19 @@ func (t *Template) setBaseLen(baseLen int) {
 	}
 }
 
-// Render delivers output through a callback whose bytes are borrowed until it returns.
-// The callback may receive partial output when rendering returns an error.
-//
-// Deprecated: Use NewEncoder(w).Encode(t, data).
-func (t *Template) Render(data interface{}, fn func([]byte)) (err error) {
-	buf := t.bp.Get()
-	defer t.bp.Put(buf)
-	ok, err := t.renderData(data, buf)
-	if ok {
-		fn(buf.Bytes())
-	}
-
-	return err
-}
-
-func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (ok bool, err error) {
+func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (err error) {
 	if a, matches := value.(Marshaler); matches {
-		return true, render(&t.tree, a, buf, t.cache)
+		return render(&t.tree, a, buf, t.cache)
 	}
 
 	v, valid := t.cache.MakeValue(value).Indirect()
 	if !valid {
-		return false, ErrUnsupportedType
+		return ErrUnsupportedType
 	}
 
 	if _, valid = v.Empty(); !valid {
-		return false, ErrUnsupportedType
+		return ErrUnsupportedType
 	}
 
-	return true, renderReflected(&t.tree, v, buf, t.cache)
+	return renderReflected(&t.tree, v, buf, t.cache)
 }

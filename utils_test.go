@@ -32,6 +32,23 @@ func test(src []byte, data interface{}, want string) (err error) {
 	return nil
 }
 
+func Test_renderNilMarshaler(t *testing.T) {
+	tmpl, err := Parse([]byte("before{{name}}after"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var buf bytes.Buffer
+	buf.WriteString("existing output")
+	if err = render(&tmpl.tree, nil, &buf, tmpl.cache); err != ErrUnsupportedType {
+		t.Errorf("render nil marshaler = %v, want ErrUnsupportedType", err)
+	}
+
+	if got := buf.String(); got != "existing output" {
+		t.Errorf("nil marshaler changed output to %q", got)
+	}
+}
+
 func Test_getValueBytes(t *testing.T) {
 	var tests = []struct {
 		name    string
