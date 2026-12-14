@@ -64,6 +64,7 @@ type parser struct {
 	offset   int
 	tokens   []Token
 	ends     map[int]sectionEnd
+	partials *partialCache
 	baseDir  string
 	inverted bool
 	err      error
@@ -371,10 +372,12 @@ func (p *parser) parseChild(start, end int) (out Template, err error) {
 	child := newParser(p.source[start:end], p.baseDir)
 	child.ends = p.ends
 	child.offset = p.offset + start
+	child.partials = p.partials
 	if err = child.parse(); err != nil {
 		return out, err
 	}
 
+	p.partials = child.partials
 	return makeTemplate(child.source, child.tokens), nil
 }
 
@@ -419,20 +422,18 @@ func (p *parser) consumePartialClosing(b byte) {
 		return
 	}
 
-	var source []byte
+	if p.partials == nil {
+		p.partials = newPartialCache()
+	}
+
+	var child *Template
 	name := filepath.Join(p.baseDir, p.key)
-	if source, p.err = loadPartial(name); p.err != nil {
+	if child, p.err = p.partials.load(name, p.baseDir); p.err != nil {
 		p.state = stateError
 		return
 	}
 
-	var child Template
-	if child, p.err = Parse(source, p.baseDir); p.err != nil {
-		p.state = stateError
-		return
-	}
-
-	p.tokens = append(p.tokens, Partial{Template: &child})
+	p.tokens = append(p.tokens, Partial{Template: child})
 	p.closeContainer()
 }
 

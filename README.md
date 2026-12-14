@@ -131,7 +131,7 @@ if err = enc.Encode(tmpl, mustache.StringMap{"name": "Gopher"}); err != nil {
 fmt.Println(out.String()) // User: <b>Gopher</b>
 ```
 
-Partial paths may contain letters, digits, underscores, periods, and forward slashes, such as `parts/card.mustache`. They are joined to the base directory passed to `Parse`. Nested partials use that same base directory. Files are read during parsing; parse again to pick up file changes. Partial syntax and file failures match `ErrInvalidSyntax` through `errors.Is`. File failures also wrap their underlying cause, such as `os.ErrNotExist`. Read and close errors retain the partial path and both causes when they fail together.
+Partial paths may contain letters, digits, underscores, periods, and forward slashes, such as `parts/card.mustache`. They are joined to the base directory passed to `Parse`. Nested partials use that same base directory. Files are read during parsing, and repeated references to the same resolved path share one snapshot within a `Parse` call. Parse again to pick up file changes. Recursive partial inclusion returns an error. Partial syntax and file failures match `ErrInvalidSyntax` through `errors.Is`. File failures also wrap their underlying cause, such as `os.ErrNotExist`. Read and close errors retain the partial path and both causes when they fail together.
 
 ## Supported data
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -94,6 +95,31 @@ func TestParsePartialErrors(t *testing.T) {
 				t.Errorf("Parse(%q) = (%v, %v), want (nil, ErrInvalidSyntax)", src, tmpl, err)
 			}
 		})
+	}
+}
+
+func TestParseRepeatedPartials(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, "card")
+	source := []byte("{{#show}}{{>card}}{{/show}}{{>card}}{{^hidden}}{{>card}}{{/hidden}}")
+	for _, word := range []string{"first", "second"} {
+		if err := os.WriteFile(name, []byte(word+" {{name}};"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		tmpl, err := Parse(source, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var got string
+		if err = tmpl.Render(InterfaceMap{"show": true, "name": "Go"}, func(b []byte) { got = string(b) }); err != nil {
+			t.Fatal(err)
+		}
+
+		if want := strings.Repeat(word+" Go;", 3); got != want {
+			t.Errorf("rendered %q, want %q", got, want)
+		}
 	}
 }
 

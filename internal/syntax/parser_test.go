@@ -215,6 +215,32 @@ func TestParsePartialSnapshots(t *testing.T) {
 	}
 }
 
+func TestParsePartialCycles(t *testing.T) {
+	var tests = []struct {
+		name  string
+		first string
+		other string
+	}{
+		{name: "direct", first: "{{>first}}"},
+		{name: "indirect", first: "{{#x}}{{>other}}{{/x}}", other: "{{>first}}"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for name, source := range map[string]string{"first": tt.first, "other": tt.other} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(source), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			if _, err := Parse([]byte("{{>first}}"), dir); !errors.Is(err, ErrInvalidSyntax) {
+				t.Errorf("Parse = %v, want invalid syntax for recursive inclusion", err)
+			}
+		})
+	}
+}
+
 func BenchmarkParseLiteral(b *testing.B) {
 	for _, size := range []int{64, 4096, 65536} {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
