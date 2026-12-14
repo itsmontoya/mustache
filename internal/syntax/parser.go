@@ -1,11 +1,15 @@
-package mustache
+package syntax
 
 import (
 	"bytes"
 	"io"
 	"os"
 	"path"
+
+	"github.com/itsmontoya/mustache/internal/buffer"
 )
+
+var bp = buffer.NewPool(32)
 
 const (
 	charLCurly      = '{'
@@ -16,7 +20,7 @@ const (
 	charNewline     = '\n'
 	charTab         = '\t'
 	charPeriod      = '.'
-	charCarrot      = '^'
+	charCaret       = '^'
 	charGreaterThan = '>'
 
 	lwrCaseStart = 'a'
@@ -29,84 +33,35 @@ const (
 	stateRootStart uint8 = iota
 	stateContainerStart
 	stateContainerOpen
-	stateContainerEnd
-
 	stateValueOpen
 	stateValueEnd
 	stateValueClosing
-	stateValueClosed
-
 	stateUnescapedValueStart
 	stateUnescapedValueOpen
 	stateUnescapedValueEnd
 	stateUnescapedValueClosingA
 	stateUnescapedValueClosingB
-	stateUnescapedValueClosed
-
 	stateSectionStart
 	stateSectionOpen
 	stateSectionEnd
 	stateSectionClosing
-	stateSectionClosed
-
 	stateInvertedSectionStart
 	stateInvertedSectionOpen
 	stateInvertedSectionEnd
 	stateInvertedSectionClosing
-	stateInvertedSectionClosed
-
 	stateTmplStart
 	stateTmplOpen
 	stateTmplEnd
 	stateTmplClosing
-
-	stateRootEnd
-
 	stateError
 )
 
-const (
-	// ErrInvalidSyntax is returned when syntax is invalid
-	ErrInvalidSyntax = errorString("invalid syntax")
-
-	// ErrForEachSet reports a repeated Renderer.ForEach call.
-	ErrForEachSet = errorString("ForEach has already been called for this parser")
-
-	// ErrUnsupportedType reports data that cannot be rendered.
-	ErrUnsupportedType = errorString("unsupported type provided")
-)
-
-var bp = newBufferPool(32)
-
-// Render is an unimplemented legacy helper.
-//
-// Deprecated: Use Parse and NewEncoder(w).Encode(tmpl, data).
-func Render(_, _, _ interface{}) (err error) {
-	return nil
-}
-
-// Parse will parse a byteslice template and return a mustache Template
-func Parse(tmpl []byte, filePath string) (t *Template, err error) {
-	var tkns tokens
-	if tkns, err = parse(tmpl, filePath); err != nil {
-		return nil, err
-	}
-
-	return newTemplate(tmpl, tkns), nil
-}
-
-func parse(tmpl []byte, fp string) (tkns tokens, err error) {
-	p := parser{
-		kbuf: bp.Get(),
-		tmpl: tmpl,
-		fp:   fp,
-	}
-
-	if err = p.parse(); err != nil {
-		return nil, err
-	}
-
-	return p.tkns, nil
+func newParser(source []byte, baseDir string) (out *parser) {
+	out = new(parser)
+	out.kbuf = bp.Get()
+	out.tmpl = source
+	out.fp = baseDir
+	return out
 }
 
 type parser struct {
@@ -119,7 +74,7 @@ type parser struct {
 	start  int
 	kstart int
 
-	tkns tokens
+	tkns []Token
 
 	fp string // Filepath
 }
@@ -182,9 +137,6 @@ func (p *parser) parse() (err error) {
 		case stateTmplClosing:
 			p.tmplClosing(v)
 
-		case stateRootEnd:
-			break
-
 		case stateError:
 			err = ErrInvalidSyntax
 			goto END
@@ -197,9 +149,9 @@ func (p *parser) parse() (err error) {
 	}
 
 	if p.start > -1 {
-		p.tkns = append(p.tkns, tmplToken{
-			start: p.start,
-			end:   len(p.tmpl),
+		p.tkns = append(p.tkns, Text{
+			Start: p.start,
+			End:   len(p.tmpl),
 		})
 	}
 
@@ -228,9 +180,9 @@ func (p *parser) containerStart(b byte) {
 		return
 	}
 
-	p.tkns = append(p.tkns, tmplToken{
-		start: p.start,
-		end:   p.idx - 1,
+	p.tkns = append(p.tkns, Text{
+		Start: p.start,
+		End:   p.idx - 1,
 	})
 
 	p.state = stateContainerOpen
@@ -246,7 +198,7 @@ func (p *parser) containerOpen(b byte) {
 		p.state = stateUnescapedValueStart
 	case b == charPound:
 		p.state = stateSectionStart
-	case b == charCarrot:
+	case b == charCaret:
 		p.state = stateInvertedSectionStart
 	case b == charGreaterThan:
 		p.state = stateTmplStart
@@ -287,9 +239,9 @@ func (p *parser) valueClosing(b byte, escape bool) {
 		return
 	}
 
-	p.tkns = append(p.tkns, valToken{
-		key:    p.kbuf.String(),
-		escape: escape,
+	p.tkns = append(p.tkns, Value{
+		Key:    p.kbuf.String(),
+		Escape: escape,
 	})
 
 	p.kbuf.Reset()
@@ -392,7 +344,7 @@ func (p *parser) sectionClosing(b byte) {
 	}
 
 	var (
-		st  *Template
+		st  Template
 		err error
 	)
 
@@ -401,9 +353,9 @@ func (p *parser) sectionClosing(b byte) {
 		return
 	}
 
-	p.tkns = append(p.tkns, sectionToken{
-		key: p.kbuf.String(),
-		t:   st,
+	p.tkns = append(p.tkns, Section{
+		Key:      p.kbuf.String(),
+		Template: &st,
 	})
 	p.idx += se
 
@@ -463,7 +415,7 @@ func (p *parser) invertedSectionClosing(b byte) {
 	}
 
 	var (
-		st  *Template
+		st  Template
 		err error
 	)
 
@@ -472,9 +424,9 @@ func (p *parser) invertedSectionClosing(b byte) {
 		return
 	}
 
-	p.tkns = append(p.tkns, invertedSectionToken{
-		key: p.kbuf.String(),
-		t:   st,
+	p.tkns = append(p.tkns, InvertedSection{
+		Key:      p.kbuf.String(),
+		Template: &st,
 	})
 	p.idx += se
 
@@ -526,9 +478,10 @@ func (p *parser) tmplClosing(b byte) {
 	}
 
 	var (
-		f   *os.File
-		st  sectionToken
-		err error
+		f     *os.File
+		st    Section
+		child Template
+		err   error
 
 		buf = bp.Get() // We are not going to return this to the pool until we copy the bytes properly
 	)
@@ -540,12 +493,13 @@ func (p *parser) tmplClosing(b byte) {
 
 	io.Copy(buf, f)
 
-	st.key = "."
-	if st.t, err = Parse(buf.Bytes(), p.fp); err != nil {
+	st.Key = "."
+	if child, err = Parse(buf.Bytes(), p.fp); err != nil {
 		p.state = stateError
 		goto END
 	}
 
+	st.Template = &child
 	p.tkns = append(p.tkns, st)
 	p.state = stateRootStart
 
@@ -557,69 +511,4 @@ END:
 	p.kbuf.Reset()
 	p.start = -1
 	p.kstart = -1
-}
-
-func findSectionEnd(in []byte) (start, i int) {
-	var (
-		b     byte
-		state uint8
-		level uint8 = 1
-	)
-
-	for i, b = range in {
-		switch state {
-		case 0:
-			if b == charLCurly {
-				start = i
-				state = 1
-			}
-		case 1:
-			if b == charLCurly {
-				state = 2
-			} else {
-				state = 0
-			}
-		case 2:
-			if b == charPound || b == charCarrot {
-				level++
-				state = 0
-			} else if b == charFSlash {
-				state = 3
-			} else if !isWhiteSpace(b) {
-				state = 0
-			}
-
-		case 3:
-			if isChar(b) || b == charPeriod {
-				state = 4
-			} else if !isWhiteSpace(b) {
-				state = 0
-			}
-
-		case 4:
-			if isWhiteSpace(b) {
-				state = 5
-			} else if b == charRCurly {
-				state = 6
-			} else if !isChar(b) {
-				state = 0
-			}
-		case 5:
-			if b == charRCurly {
-				state = 6
-			} else if !isWhiteSpace(b) {
-				state = 0
-			}
-		case 6:
-			level--
-			state = 0
-
-			if level == 0 {
-				//	i++
-				return
-			}
-		}
-	}
-
-	return -1, -1
 }

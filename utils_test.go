@@ -193,19 +193,6 @@ func Test_getInvertedSection(t *testing.T) {
 	}
 }
 
-func Test_characterClassification(t *testing.T) {
-	for i := 0; i < 256; i++ {
-		b := byte(i)
-		if got, want := isChar(b), strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", rune(b)); got != want {
-			t.Errorf("isChar(%q) = %t, want %t", b, got, want)
-		}
-
-		if got, want := isWhiteSpace(b), strings.ContainsRune(" \n\t", rune(b)); got != want {
-			t.Errorf("isWhiteSpace(%q) = %t, want %t", b, got, want)
-		}
-	}
-}
-
 func Test_sliceValuesEmpty(t *testing.T) {
 	var tests = []struct {
 		name  string

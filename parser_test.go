@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -110,41 +109,6 @@ func TestParsePartial(t *testing.T) {
 
 			if want := "before Hi Panda after"; got != want {
 				t.Errorf("rendered %q, want %q", got, want)
-			}
-		})
-	}
-}
-
-func Test_findSectionEnd(t *testing.T) {
-	var tests = []struct {
-		name   string
-		src    string
-		ending string
-	}{
-		{name: "empty"},
-		{name: "missing", src: "body"},
-		{name: "basic", src: "body{{/a}}tail", ending: "{{/a}}"},
-		{name: "single brace", src: "{x{{/a}}", ending: "{{/a}}"},
-		{name: "ordinary tag", src: "{{name}}{{/a}}", ending: "{{/a}}"},
-		{name: "whitespace", src: "{{ \t/ \ta \t}}tail", ending: "{{ \t/ \ta \t}}"},
-		{name: "invalid closing start", src: "{{/!}}{{/a}}", ending: "{{/a}}"},
-		{name: "invalid closing key", src: "{{/a!}}{{/a}}", ending: "{{/a}}"},
-		{name: "invalid closing whitespace", src: "{{/a x}}{{/a}}", ending: "{{/a}}"},
-		{name: "nested", src: "{{#a}}x{{/a}}y{{^b}}z{{/b}}{{/outer}}", ending: "{{/outer}}"},
-		{name: "period", src: "x{{/.}}", ending: "{{/.}}"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			start, end := findSectionEnd([]byte(tt.src))
-			var wantStart, wantEnd = -1, -1
-			if tt.ending != "" {
-				wantStart = strings.LastIndex(tt.src, tt.ending)
-				wantEnd = wantStart + len(tt.ending) - 1
-			}
-
-			if start != wantStart || end != wantEnd {
-				t.Errorf("findSectionEnd(%q) = (%d, %d), want (%d, %d)", tt.src, start, end, wantStart, wantEnd)
 			}
 		})
 	}

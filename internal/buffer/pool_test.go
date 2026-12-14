@@ -1,13 +1,13 @@
-package mustache
+package buffer
 
 import (
 	"strings"
 	"testing"
 )
 
-func Test_bufferPool_GetPut(t *testing.T) {
+func Test_Pool_GetPut(t *testing.T) {
 	for _, size := range []int{0, 32, 1024} {
-		pool := newBufferPool(size)
+		pool := NewPool(size)
 		buf := pool.Get()
 		if buf.Len() != 0 || buf.Cap() < size {
 			t.Fatalf("initial buffer length/capacity = %d/%d, want 0/at least %d", buf.Len(), buf.Cap(), size)

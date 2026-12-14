@@ -1,32 +1,36 @@
 package mustache
 
-import "bytes"
+import (
+	"bytes"
 
-func newTemplate(tmpl []byte, tkns tokens) (out *Template) {
+	"github.com/itsmontoya/mustache/internal/buffer"
+	"github.com/itsmontoya/mustache/internal/syntax"
+)
+
+var bp = buffer.NewPool(32)
+
+func newTemplate(tree syntax.Template) (out *Template) {
 	out = new(Template)
-	out.tmpl = tmpl
-	out.tkns = tkns
+	out.tree = tree
 	out.bp = bp
 	return out
 }
 
 // Template is a parsed template
 type Template struct {
-	tmpl []byte
-	tkns tokens
-
-	bp *bufferPool
+	tree syntax.Template
+	bp   *buffer.Pool
 }
 
 func (t *Template) setBaseLen(baseLen int) {
 	if baseLen == -1 {
-		baseLen = len(t.tmpl)
+		baseLen = len(t.tree.Source)
 	}
 
 	if v := baseLen * 130 / 100; v < 32 {
 		t.bp = bp
 	} else {
-		t.bp = newBufferPool(v)
+		t.bp = buffer.NewPool(v)
 	}
 }
 
@@ -61,30 +65,12 @@ func (t *Template) renderData(data interface{}, buf *bytes.Buffer) (ok bool, err
 
 	switch st := s.(type) {
 	case Aficionado:
-		return true, t.render(st, buf)
+		return true, render(&t.tree, st, buf)
 	case nil:
-		return true, t.renderList(nil, buf)
+		return true, renderList(&t.tree, nil, buf)
 	case []Aficionado:
-		return true, t.renderList(st, buf)
+		return true, renderList(&t.tree, st, buf)
 	default:
 		return false, ErrUnsupportedType
 	}
-}
-
-func (t *Template) render(a Aficionado, buf *bytes.Buffer) (err error) {
-	r := rp.Get()
-	defer rp.Put(r)
-	r.t = t
-	r.buf = buf
-	r.a = a
-	return a.MarshalMustache(r)
-}
-
-func (t *Template) renderList(as []Aficionado, buf *bytes.Buffer) (err error) {
-	r := rp.Get()
-	defer rp.Put(r)
-	r.t = t
-	r.buf = buf
-	r.as = as
-	return r.render()
 }

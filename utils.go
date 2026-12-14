@@ -2,7 +2,10 @@ package mustache
 
 import (
 	"bytes"
+	"fmt"
 	"strconv"
+
+	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
 func writeEscaped(buf *bytes.Buffer, in []byte) {
@@ -245,10 +248,41 @@ func getInvertedSection(pa Aficionado, v interface{}) (s section, ok, invalid bo
 	return s, ok, invalid
 }
 
-func isChar(b byte) bool {
-	return (b >= lwrCaseStart && b <= lwrCaseEnd) || (b >= uprCaseStart && b <= uprCaseEnd)
+// Render is an unimplemented legacy helper.
+//
+// Deprecated: Use Parse and NewEncoder(w).Encode(tmpl, data).
+func Render(_, _, _ interface{}) (err error) {
+	return nil
 }
 
-func isWhiteSpace(b byte) bool {
-	return b == charSpace || b == charNewline || b == charTab
+// Parse parses source with baseDir as the directory for partial files.
+func Parse(source []byte, baseDir string) (out *Template, err error) {
+	var tree syntax.Template
+	if tree, err = syntax.Parse(source, baseDir); err != nil {
+		if err == syntax.ErrInvalidSyntax {
+			return nil, ErrInvalidSyntax
+		}
+
+		return nil, fmt.Errorf("%w: %w", ErrInvalidSyntax, err)
+	}
+
+	return newTemplate(tree), nil
+}
+
+func render(t *syntax.Template, a Aficionado, buf *bytes.Buffer) (err error) {
+	r := rp.Get()
+	defer rp.Put(r)
+	r.t = t
+	r.buf = buf
+	r.a = a
+	return a.MarshalMustache(r)
+}
+
+func renderList(t *syntax.Template, as []Aficionado, buf *bytes.Buffer) (err error) {
+	r := rp.Get()
+	defer rp.Put(r)
+	r.t = t
+	r.buf = buf
+	r.as = as
+	return r.render()
 }
