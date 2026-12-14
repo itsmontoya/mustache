@@ -50,7 +50,20 @@ func (r *Renderer) processValue(tkn syntax.Value) (err error) {
 		return nil
 	}
 
-	b, ok, invalid := getValueBytes(r.get(tkn.Key))
+	v := r.get(tkn.Key)
+	if s, ok := v.(string); ok {
+		switch tkn.Escape {
+		case true:
+			writeEscaped(r.buf, s)
+		default:
+			r.buf.WriteString(s)
+		}
+
+		return nil
+	}
+
+	// Numeric values can be formatted directly into the unused output capacity.
+	b, ok, invalid := getValueBytes(v, r.buf.AvailableBuffer())
 	if invalid {
 		return ErrUnsupportedType
 	}

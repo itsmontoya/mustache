@@ -51,11 +51,11 @@ func renderList(t *syntax.Template, as []Aficionado, buf *bytes.Buffer) (err err
 	return r.render()
 }
 
-func writeEscaped(buf *bytes.Buffer, in []byte) {
+func writeEscaped[T ~string | ~[]byte](buf *bytes.Buffer, in T) {
 	var start int
-	for i, b := range in {
+	for i := 0; i < len(in); i++ {
 		var replacement string
-		switch b {
+		switch in[i] {
 		case '\'':
 			replacement = "&#39;"
 		case '"':
@@ -70,46 +70,46 @@ func writeEscaped(buf *bytes.Buffer, in []byte) {
 			continue
 		}
 
-		buf.Write(in[start:i])
+		buf.WriteString(string(in[start:i]))
 		buf.WriteString(replacement)
 		start = i + 1
 	}
 
-	buf.Write(in[start:])
+	buf.WriteString(string(in[start:]))
 }
 
-func getValueBytes(value interface{}) (b []byte, ok, invalid bool) {
+func getValueBytes(value interface{}, dst []byte) (b []byte, ok, invalid bool) {
 	switch v := value.(type) {
 	case []byte:
 		return v, true, false
 	case string:
-		return []byte(v), true, false
+		return append(dst, v...), true, false
 	case int64:
-		return strconv.AppendInt(nil, v, 10), true, false
+		return strconv.AppendInt(dst, v, 10), true, false
 	case int32:
-		return strconv.AppendInt(nil, int64(v), 10), true, false
+		return strconv.AppendInt(dst, int64(v), 10), true, false
 	case int16:
-		return strconv.AppendInt(nil, int64(v), 10), true, false
+		return strconv.AppendInt(dst, int64(v), 10), true, false
 	case int8:
-		return strconv.AppendInt(nil, int64(v), 10), true, false
+		return strconv.AppendInt(dst, int64(v), 10), true, false
 	case int:
-		return strconv.AppendInt(nil, int64(v), 10), true, false
+		return strconv.AppendInt(dst, int64(v), 10), true, false
 	case uint64:
-		return strconv.AppendUint(nil, v, 10), true, false
+		return strconv.AppendUint(dst, v, 10), true, false
 	case uint32:
-		return strconv.AppendUint(nil, uint64(v), 10), true, false
+		return strconv.AppendUint(dst, uint64(v), 10), true, false
 	case uint16:
-		return strconv.AppendUint(nil, uint64(v), 10), true, false
+		return strconv.AppendUint(dst, uint64(v), 10), true, false
 	case uint8:
-		return strconv.AppendUint(nil, uint64(v), 10), true, false
+		return strconv.AppendUint(dst, uint64(v), 10), true, false
 	case uint:
-		return strconv.AppendUint(nil, uint64(v), 10), true, false
+		return strconv.AppendUint(dst, uint64(v), 10), true, false
 	case float64:
-		return strconv.AppendFloat(nil, v, 'f', -1, 64), true, false
+		return strconv.AppendFloat(dst, v, 'f', -1, 64), true, false
 	case float32:
-		return strconv.AppendFloat(nil, float64(v), 'f', -1, 32), true, false
+		return strconv.AppendFloat(dst, float64(v), 'f', -1, 32), true, false
 	case bool:
-		return strconv.AppendBool(nil, v), true, false
+		return strconv.AppendBool(dst, v), true, false
 	case nil:
 		return nil, false, false
 	default:
