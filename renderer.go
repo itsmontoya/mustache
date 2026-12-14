@@ -2,20 +2,19 @@ package mustache
 
 import "bytes"
 
-func newRenderer(t *Template, a Aficionado) *Renderer {
-	return &Renderer{
-		t:   t,
-		a:   a,
-		buf: t.bp.Get(),
-	}
+func newRenderer(t *Template, a Aficionado) (out *Renderer) {
+	out = new(Renderer)
+	out.t = t
+	out.a = a
+	out.buf = t.bp.Get()
+	return out
 }
 
-// Renderer helps render
+// Renderer resolves template keys through an Aficionado provider.
 type Renderer struct {
-	t     *Template
-	a     Aficionado
-	as    []Aficionado
-	isSet bool
+	t  *Template
+	a  Aficionado
+	as []Aficionado
 
 	buf *bytes.Buffer
 	get func(string) interface{}
@@ -39,7 +38,7 @@ func (r *Renderer) render() (err error) {
 		}
 	}
 
-	return
+	return err
 }
 
 func (r *Renderer) processValue(tkn valToken) (err error) {
@@ -78,7 +77,7 @@ func (r *Renderer) processSection(tkn sectionToken) (err error) {
 			s = r.as
 		} else {
 			err = ErrUnsupportedType
-			return
+			return err
 		}
 	} else {
 		var v interface{}
@@ -95,7 +94,7 @@ func (r *Renderer) processSection(tkn sectionToken) (err error) {
 		if s, ok, invalid = getSection(r.a, v); invalid {
 			return ErrUnsupportedType
 		} else if !ok {
-			return
+			return err
 		}
 	}
 
@@ -115,7 +114,7 @@ func (r *Renderer) processSection(tkn sectionToken) (err error) {
 		err = ErrUnsupportedType
 	}
 
-	return
+	return err
 }
 
 func (r *Renderer) processInvertedSection(tkn invertedSectionToken) (err error) {
@@ -135,7 +134,7 @@ func (r *Renderer) processInvertedSection(tkn invertedSectionToken) (err error) 
 	} else {
 		if tkn.key != "." {
 			err = ErrUnsupportedType
-			return
+			return err
 		}
 
 		v = r.as
@@ -144,7 +143,7 @@ func (r *Renderer) processInvertedSection(tkn invertedSectionToken) (err error) 
 	if s, ok, invalid = getInvertedSection(r.a, v); invalid {
 		return ErrUnsupportedType
 	} else if !ok {
-		return
+		return err
 	}
 
 	switch st := s.(type) {
@@ -152,16 +151,15 @@ func (r *Renderer) processInvertedSection(tkn invertedSectionToken) (err error) 
 		err = tkn.t.render(st, r.buf)
 	case []Aficionado, nil:
 		err = tkn.t.renderList(nil, r.buf)
-		//	case nil:
 
 	default:
 		err = ErrUnsupportedType
 	}
 
-	return
+	return err
 }
 
-// ForEach takes in a get func
+// ForEach renders the template using fn to resolve each requested key.
 func (r *Renderer) ForEach(fn func(string) interface{}) (err error) {
 	if r.get != nil {
 		return ErrForEachSet

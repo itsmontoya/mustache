@@ -2,12 +2,12 @@ package mustache
 
 import "bytes"
 
-func newTemplate(tmpl []byte, tkns tokens) *Template {
-	return &Template{
-		tmpl: tmpl,
-		tkns: tkns,
-		bp:   bp,
-	}
+func newTemplate(tmpl []byte, tkns tokens) (out *Template) {
+	out = new(Template)
+	out.tmpl = tmpl
+	out.tkns = tkns
+	out.bp = bp
+	return out
 }
 
 // Template is a parsed template

@@ -69,21 +69,19 @@ const (
 	// ErrInvalidSyntax is returned when syntax is invalid
 	ErrInvalidSyntax = errorString("invalid syntax")
 
-	// ErrForEachSet is returned when ForEach is called more than once for a particular parser
+	// ErrForEachSet reports a repeated Renderer.ForEach call.
 	ErrForEachSet = errorString("ForEach has already been called for this parser")
 
-	// ErrUnsupportedType is returned when an upsupported type is provided
+	// ErrUnsupportedType reports data that cannot be rendered.
 	ErrUnsupportedType = errorString("unsupported type provided")
 )
 
 var bp = newBufferPool(32)
 
-//var bp = newPool()
-
 // Render is an unimplemented legacy helper.
 //
 // Deprecated: Use Parse and NewEncoder(w).Encode(tmpl, data).
-func Render(a, b, c interface{}) error {
+func Render(_, _, _ interface{}) (err error) {
 	return nil
 }
 
@@ -91,11 +89,10 @@ func Render(a, b, c interface{}) error {
 func Parse(tmpl []byte, filePath string) (t *Template, err error) {
 	var tkns tokens
 	if tkns, err = parse(tmpl, filePath); err != nil {
-		return
+		return nil, err
 	}
 
-	t = newTemplate(tmpl, tkns)
-	return
+	return newTemplate(tmpl, tkns), nil
 }
 
 func parse(tmpl []byte, fp string) (tkns tokens, err error) {
@@ -106,11 +103,10 @@ func parse(tmpl []byte, fp string) (tkns tokens, err error) {
 	}
 
 	if err = p.parse(); err != nil {
-		return
+		return nil, err
 	}
 
-	tkns = p.tkns
-	return
+	return p.tkns, nil
 }
 
 type parser struct {
