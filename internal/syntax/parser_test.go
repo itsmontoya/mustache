@@ -1,0 +1,121 @@
+package syntax
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+)
+
+func TestParse(t *testing.T) {
+	var tests = []struct {
+		name   string
+		source string
+		tokens []Token
+	}{
+		{name: "literal", source: "hello", tokens: []Token{Text{Start: 0, End: 5}}},
+		{name: "escaped", source: "{{name}}", tokens: []Token{Text{}, Value{Key: "name", Escape: true}}},
+		{name: "unescaped", source: "{{{html}}}", tokens: []Token{Text{}, Value{Key: "html"}}},
+		{
+			name:   "section",
+			source: "{{#show}}ok{{/show}}",
+			tokens: []Token{Text{}, Section{Key: "show", Template: &Template{Source: []byte("ok"), Tokens: []Token{Text{Start: 0, End: 2}}}}},
+		},
+		{
+			name:   "inverted section",
+			source: "{{^show}}no{{/show}}",
+			tokens: []Token{Text{}, InvertedSection{Key: "show", Template: &Template{Source: []byte("no"), Tokens: []Token{Text{Start: 0, End: 2}}}}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl, err := Parse([]byte(tt.source), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if string(tmpl.Source) != tt.source || !reflect.DeepEqual(tmpl.Tokens, tt.tokens) {
+				t.Errorf("Parse(%q) = %#v, want tokens %#v", tt.source, tmpl, tt.tokens)
+			}
+		})
+	}
+}
+
+func TestParseInvalidSyntax(t *testing.T) {
+	var tests = []struct {
+		name string
+		src  string
+	}{
+		{name: "container", src: "{{!}} tail"},
+		{name: "value character", src: "{{a!}} tail"},
+		{name: "value after whitespace", src: "{{a x}} tail"},
+		{name: "value closing", src: "{{a}x} tail"},
+		{name: "unescaped start", src: "{{{!}}} tail"},
+		{name: "unescaped character", src: "{{{a!}}} tail"},
+		{name: "unescaped after whitespace", src: "{{{a x}}} tail"},
+		{name: "unescaped second brace", src: "{{{a}x}} tail"},
+		{name: "unescaped third brace", src: "{{{a}}x} tail"},
+		{name: "section start", src: "{{#!}} tail"},
+		{name: "section character", src: "{{#a!}}x{{/a}} tail"},
+		{name: "section after whitespace", src: "{{#a x}}x{{/a}} tail"},
+		{name: "section closing", src: "{{#a}x}x{{/a}} tail"},
+		{name: "section missing end", src: "{{#a}}body"},
+		{name: "section invalid body", src: "{{#a}}{{!}} body{{/a}} tail"},
+		{name: "inverted start", src: "{{^!}} tail"},
+		{name: "inverted character", src: "{{^a!}}x{{/a}} tail"},
+		{name: "inverted after whitespace", src: "{{^a x}}x{{/a}} tail"},
+		{name: "inverted closing", src: "{{^a}x}x{{/a}} tail"},
+		{name: "inverted missing end", src: "{{^a}}body"},
+		{name: "inverted invalid body", src: "{{^a}}{{!}} body{{/a}} tail"},
+		{name: "partial start", src: "{{>!}} tail"},
+		{name: "partial character", src: "{{>a!}} tail"},
+		{name: "partial after whitespace", src: "{{>a x}} tail"},
+		{name: "partial closing", src: "{{>a}x} tail"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl, err := Parse([]byte(tt.src), "")
+			if !errors.Is(err, ErrInvalidSyntax) || (tmpl.Source != nil || tmpl.Tokens != nil) {
+				t.Errorf("Parse(%q) = (%v, %v), want an empty template and ErrInvalidSyntax", tt.src, tmpl, err)
+			}
+		})
+	}
+}
+
+func TestParseInvalidFinalByte(t *testing.T) {
+	var sources = []string{
+		"{{!",
+		"{{a!",
+		"{{a x",
+		"{{a}x",
+		"{{{!",
+		"{{{a!",
+		"{{{a x",
+		"{{{a}x",
+		"{{{a}}x",
+		"{{#!",
+		"{{#a!",
+		"{{#a x",
+		"{{#a}x",
+		"{{#a}}",
+		"{{^!",
+		"{{^a!",
+		"{{^a x",
+		"{{^a}x",
+		"{{^a}}",
+		"{{>!",
+		"{{>a!",
+		"{{>a x",
+		"{{>a}x",
+	}
+
+	for _, src := range sources {
+		t.Run(src, func(t *testing.T) {
+			tmpl, err := Parse([]byte(src), "")
+			if !errors.Is(err, ErrInvalidSyntax) || (tmpl.Source != nil || tmpl.Tokens != nil) {
+				t.Errorf("Parse(%q) = (%v, %v), want an empty template and ErrInvalidSyntax", src, tmpl, err)
+			}
+		})
+	}
+}

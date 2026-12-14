@@ -1,7 +1,12 @@
 // Package syntax parses Mustache source independently of data rendering.
 package syntax
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+)
 
 // ErrInvalidSyntax reports an invalid template.
 var ErrInvalidSyntax = errors.New("invalid syntax")
@@ -13,64 +18,75 @@ func Parse(source []byte, baseDir string) (out Template, err error) {
 		return out, err
 	}
 
-	return makeTemplate(source, p.tkns), nil
+	return makeTemplate(source, p.tokens), nil
 }
 
-func findSectionEnd(in []byte) (start, i int) {
+const (
+	scanText uint8 = iota
+	scanBrace
+	scanTag
+	scanCloseStart
+	scanKey
+	scanKeyEnd
+	scanCloseEnd
+)
+
+func findSectionEnd(in []byte) (start, end int) {
 	var (
-		b     byte
-		state uint8
+		state       = scanText
 		level uint8 = 1
 	)
 
-	for i, b = range in {
+	for i, b := range in {
 		switch state {
-		case 0:
+		case scanText:
 			if b == charLCurly {
 				start = i
-				state = 1
+				state = scanBrace
 			}
-		case 1:
-			if b == charLCurly {
-				state = 2
-			} else {
-				state = 0
+		case scanBrace:
+			switch b {
+			case charLCurly:
+				state = scanTag
+			default:
+				state = scanText
 			}
-		case 2:
-			if b == charPound || b == charCaret {
+		case scanTag:
+			switch {
+			case b == charPound || b == charCaret:
 				level++
-				state = 0
-			} else if b == charFSlash {
-				state = 3
-			} else if !isWhiteSpace(b) {
-				state = 0
+				state = scanText
+			case b == charFSlash:
+				state = scanCloseStart
+			case !isWhiteSpace(b):
+				state = scanText
 			}
-
-		case 3:
-			if isChar(b) || b == charPeriod {
-				state = 4
-			} else if !isWhiteSpace(b) {
-				state = 0
+		case scanCloseStart:
+			switch {
+			case isChar(b) || b == charPeriod:
+				state = scanKey
+			case !isWhiteSpace(b):
+				state = scanText
 			}
-
-		case 4:
-			if isWhiteSpace(b) {
-				state = 5
-			} else if b == charRCurly {
-				state = 6
-			} else if !isChar(b) {
-				state = 0
+		case scanKey:
+			switch {
+			case isWhiteSpace(b):
+				state = scanKeyEnd
+			case b == charRCurly:
+				state = scanCloseEnd
+			case !isChar(b):
+				state = scanText
 			}
-		case 5:
-			if b == charRCurly {
-				state = 6
-			} else if !isWhiteSpace(b) {
-				state = 0
+		case scanKeyEnd:
+			switch {
+			case b == charRCurly:
+				state = scanCloseEnd
+			case !isWhiteSpace(b):
+				state = scanText
 			}
-		case 6:
+		case scanCloseEnd:
 			level--
-			state = 0
-
+			state = scanText
 			if level == 0 {
 				return start, i
 			}
@@ -81,9 +97,30 @@ func findSectionEnd(in []byte) (start, i int) {
 }
 
 func isChar(b byte) bool {
-	return (b >= lwrCaseStart && b <= lwrCaseEnd) || (b >= uprCaseStart && b <= uprCaseEnd)
+	return (b >= lowerCaseStart && b <= lowerCaseEnd) || (b >= upperCaseStart && b <= upperCaseEnd)
 }
 
 func isWhiteSpace(b byte) bool {
 	return b == charSpace || b == charNewline || b == charTab
+}
+
+func loadPartial(name string) (source []byte, err error) {
+	var f *os.File
+	if f, err = os.Open(name); err != nil {
+		return nil, fmt.Errorf("open partial %q: %w", name, err)
+	}
+
+	return readPartial(f, name)
+}
+
+func readPartial(f io.ReadCloser, name string) (source []byte, err error) {
+	if source, err = io.ReadAll(f); err != nil {
+		err = fmt.Errorf("read partial %q: %w", name, err)
+	}
+
+	if closeErr := f.Close(); closeErr != nil {
+		return source, errors.Join(err, fmt.Errorf("close partial %q: %w", name, closeErr))
+	}
+
+	return source, err
 }
