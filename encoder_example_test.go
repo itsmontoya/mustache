@@ -14,8 +14,8 @@ func ExampleEncoder_Encode() {
 	}
 
 	var out bytes.Buffer
-	enc := mustache.NewEncoder(&out, tmpl)
-	if err = enc.Encode(mustache.StringMap{"name": "Gopher"}); err != nil {
+	enc := mustache.NewEncoder(&out)
+	if err = enc.Encode(tmpl, mustache.StringMap{"name": "Gopher"}); err != nil {
 		panic(err)
 	}
 

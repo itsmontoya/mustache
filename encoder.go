@@ -6,11 +6,10 @@ import (
 	"io"
 )
 
-// NewEncoder creates an encoder that writes tmpl's output to w.
-func NewEncoder(w io.Writer, tmpl *Template) (out *Encoder) {
+// NewEncoder creates an encoder that writes to w.
+func NewEncoder(w io.Writer) (out *Encoder) {
 	out = new(Encoder)
 	out.w = w
-	out.t = tmpl
 	return out
 }
 
@@ -18,23 +17,22 @@ func NewEncoder(w io.Writer, tmpl *Template) (out *Encoder) {
 // separate encoders may share an immutable Template.
 type Encoder struct {
 	w io.Writer
-	t *Template
 }
 
-// Encode renders data and writes the result without adding a newline.
+// Encode renders tmpl with data and writes the result without adding a newline.
 // Rendering errors leave the writer untouched; write errors may leave partial output.
-func (e *Encoder) Encode(data interface{}) (err error) {
+func (e *Encoder) Encode(tmpl *Template, data interface{}) (err error) {
 	if e.w == nil {
 		return errors.New("encode template: nil writer")
 	}
 
-	if e.t == nil {
+	if tmpl == nil {
 		return errors.New("encode template: nil template")
 	}
 
-	buf := e.t.bp.Get()
-	defer e.t.bp.Put(buf)
-	ok, err := e.t.renderData(data, buf)
+	buf := tmpl.bp.Get()
+	defer tmpl.bp.Put(buf)
+	ok, err := tmpl.renderData(data, buf)
 	if err != nil {
 		return err
 	}

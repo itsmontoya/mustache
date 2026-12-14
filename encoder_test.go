@@ -30,8 +30,8 @@ func Test_Encoder_Encode(t *testing.T) {
 			}
 
 			var out bytes.Buffer
-			enc := NewEncoder(&out, tmpl)
-			if err = enc.Encode(tt.data); err != nil {
+			enc := NewEncoder(&out)
+			if err = enc.Encode(tmpl, tt.data); err != nil {
 				t.Fatal(err)
 			}
 
@@ -68,8 +68,8 @@ func Test_Encoder_EncodeErrors(t *testing.T) {
 			}
 
 			w := outputWriter{limit: -1}
-			enc := NewEncoder(&w, tmpl)
-			if err = enc.Encode(tt.data); !errors.Is(err, tt.err) {
+			enc := NewEncoder(&w)
+			if err = enc.Encode(tmpl, tt.data); !errors.Is(err, tt.err) {
 				t.Errorf("Encode = %v, want %v", err, tt.err)
 			}
 
@@ -78,7 +78,7 @@ func Test_Encoder_EncodeErrors(t *testing.T) {
 			}
 
 			// A failed render must release renderer state before the next call.
-			if err = enc.Encode(InterfaceMap{}); err != nil {
+			if err = enc.Encode(tmpl, InterfaceMap{}); err != nil {
 				t.Fatalf("Encode after failure = %v", err)
 			}
 		})
@@ -107,8 +107,8 @@ func Test_Encoder_EncodeWriterErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w := outputWriter{limit: tt.limit, err: tt.err}
-			enc := NewEncoder(&w, tmpl)
-			if err = enc.Encode(nil); !errors.Is(err, tt.want) {
+			enc := NewEncoder(&w)
+			if err = enc.Encode(tmpl, nil); !errors.Is(err, tt.want) {
 				t.Errorf("Encode = %v, want wrapped %v", err, tt.want)
 			}
 
@@ -126,9 +126,9 @@ func Test_Encoder_EncodeReuse(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	enc := NewEncoder(&out, tmpl)
+	enc := NewEncoder(&out)
 	for _, name := range []string{"Go", "pher"} {
-		if err = enc.Encode(StringMap{"name": name}); err != nil {
+		if err = enc.Encode(tmpl, StringMap{"name": name}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -148,16 +148,17 @@ func Test_Encoder_EncodeInvalidConfiguration(t *testing.T) {
 	var tests = []struct {
 		name string
 		enc  *Encoder
+		tmpl *Template
 		want string
 	}{
-		{name: "nil writer", enc: NewEncoder(nil, tmpl), want: "nil writer"},
-		{name: "nil template", enc: NewEncoder(&out, nil), want: "nil template"},
-		{name: "zero encoder", enc: new(Encoder), want: "nil writer"},
+		{name: "nil writer", enc: NewEncoder(nil), tmpl: tmpl, want: "nil writer"},
+		{name: "nil template", enc: NewEncoder(&out), want: "nil template"},
+		{name: "zero encoder", enc: new(Encoder), tmpl: tmpl, want: "nil writer"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.enc.Encode(nil); got == nil || !strings.Contains(got.Error(), tt.want) {
+			if got := tt.enc.Encode(tt.tmpl, nil); got == nil || !strings.Contains(got.Error(), tt.want) {
 				t.Errorf("Encode = %v, want error containing %q", got, tt.want)
 			}
 		})
@@ -174,10 +175,10 @@ func Test_Encoder_EncodeConcurrent(t *testing.T) {
 		t.Run("shared template", func(t *testing.T) {
 			t.Parallel()
 			var out bytes.Buffer
-			enc := NewEncoder(&out, tmpl)
+			enc := NewEncoder(&out)
 			for j := 0; j < 20; j++ {
 				out.Reset()
-				if encodeErr := enc.Encode(InterfaceMap{"name": "Go", "items": []int{1, 2}}); encodeErr != nil {
+				if encodeErr := enc.Encode(tmpl, InterfaceMap{"name": "Go", "items": []int{1, 2}}); encodeErr != nil {
 					t.Fatal(encodeErr)
 				}
 
@@ -186,5 +187,50 @@ func Test_Encoder_EncodeConcurrent(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func Test_Encoder_EncodeTemplates(t *testing.T) {
+	var (
+		greeting *Template
+		number   *Template
+		err      error
+		out      bytes.Buffer
+	)
+
+	if greeting, err = Parse([]byte("Hello {{name}}!"), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	if number, err = Parse([]byte(" [{{value}}]"), ""); err != nil {
+		t.Fatal(err)
+	}
+
+	enc := NewEncoder(&out)
+	if err = enc.Encode(nil, nil); err == nil {
+		t.Fatal("Encode with a nil template succeeded")
+	}
+
+	if out.Len() != 0 {
+		t.Fatalf("nil template wrote %q", out.String())
+	}
+
+	var calls = []struct {
+		tmpl *Template
+		data interface{}
+	}{
+		{tmpl: greeting, data: StringMap{"name": "Go"}},
+		{tmpl: number, data: InterfaceMap{"value": 42}},
+		{tmpl: greeting, data: StringMap{"name": "Gopher"}},
+	}
+
+	for _, call := range calls {
+		if err = enc.Encode(call.tmpl, call.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got, want := out.String(), "Hello Go! [42]Hello Gopher!"; got != want {
+		t.Errorf("Encode with different templates = %q, want %q", got, want)
 	}
 }

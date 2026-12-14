@@ -33,7 +33,7 @@ func (t *Template) setBaseLen(baseLen int) {
 // Render delivers output through a callback whose bytes are borrowed until it returns.
 // The callback may receive partial output when rendering returns an error.
 //
-// Deprecated: Use NewEncoder(w, t).Encode(data).
+// Deprecated: Use NewEncoder(w).Encode(t, data).
 func (t *Template) Render(data interface{}, fn func([]byte)) (err error) {
 	buf := t.bp.Get()
 	defer t.bp.Put(buf)

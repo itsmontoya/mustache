@@ -23,8 +23,8 @@ func test(src []byte, data interface{}, want string) (err error) {
 		return fmt.Errorf("parse template: %w", err)
 	}
 
-	enc := NewEncoder(&out, t)
-	if err = enc.Encode(data); err != nil {
+	enc := NewEncoder(&out)
+	if err = enc.Encode(t, data); err != nil {
 		return fmt.Errorf("render template: %w", err)
 	}
 
