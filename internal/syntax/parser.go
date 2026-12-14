@@ -60,7 +60,10 @@ type parser struct {
 	index    int
 	start    int
 	keyStart int
+	tagStart int
+	offset   int
 	tokens   []Token
+	ends     map[int]sectionEnd
 	baseDir  string
 	inverted bool
 	err      error
@@ -163,6 +166,7 @@ func (p *parser) consumeContainerStart(b byte) {
 		return
 	}
 
+	p.tagStart = p.index - 1
 	if p.start < p.index-1 {
 		p.tokens = append(p.tokens, Text{
 			Start: p.start,
@@ -322,14 +326,14 @@ func (p *parser) consumeSectionClosing(b byte) {
 	}
 
 	p.index++
-	start, end := findSectionEnd(p.source[p.index:])
+	start, end := p.sectionEnd()
 	if end == -1 {
 		p.state = stateError
 		return
 	}
 
 	var child Template
-	if child, p.err = Parse(p.source[p.index:p.index+start], p.baseDir); p.err != nil {
+	if child, p.err = p.parseChild(p.index, start); p.err != nil {
 		p.state = stateError
 		return
 	}
@@ -341,8 +345,37 @@ func (p *parser) consumeSectionClosing(b byte) {
 		p.tokens = append(p.tokens, Section{Key: p.key, Template: &child})
 	}
 
-	p.index += end
+	p.index = end
 	p.closeContainer()
+}
+
+func (p *parser) sectionEnd() (start, end int) {
+	if p.ends == nil {
+		p.ends = findSectionEnds(p.source)
+	}
+
+	if ending, found := p.ends[p.offset+p.tagStart]; found {
+		return ending.start - p.offset, ending.end - p.offset
+	}
+
+	// Keep the legacy scanner's treatment of unusual brace sequences.
+	start, end = findSectionEnd(p.source[p.index:])
+	if end == -1 {
+		return -1, -1
+	}
+
+	return p.index + start, p.index + end
+}
+
+func (p *parser) parseChild(start, end int) (out Template, err error) {
+	child := newParser(p.source[start:end], p.baseDir)
+	child.ends = p.ends
+	child.offset = p.offset + start
+	if err = child.parse(); err != nil {
+		return out, err
+	}
+
+	return makeTemplate(child.source, child.tokens), nil
 }
 
 func (p *parser) consumePartialStart(b byte) {

@@ -70,6 +70,35 @@ func TestParseKeys(t *testing.T) {
 	}
 }
 
+func TestParseNestedSections(t *testing.T) {
+	for _, depth := range []int{1, 16, 128, 512} {
+		t.Run(strconv.Itoa(depth), func(t *testing.T) {
+			source := strings.Repeat("{{#x}}", depth) + "body" + strings.Repeat("{{/x}}", depth)
+			tmpl, err := Parse([]byte(source), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for i := 0; i < depth; i++ {
+				if len(tmpl.Tokens) != 1 {
+					t.Fatalf("level %d has %d tokens, want one", i, len(tmpl.Tokens))
+				}
+
+				section, ok := tmpl.Tokens[0].(Section)
+				if !ok || section.Key != "x" {
+					t.Fatalf("level %d token = %#v, want section x", i, tmpl.Tokens[0])
+				}
+
+				tmpl = *section.Template
+			}
+
+			if string(tmpl.Source) != "body" || !reflect.DeepEqual(tmpl.Tokens, []Token{Text{Start: 0, End: 4}}) {
+				t.Errorf("innermost template = %#v, want literal body", tmpl)
+			}
+		})
+	}
+}
+
 func TestParseInvalidSyntax(t *testing.T) {
 	var tests = []struct {
 		name string

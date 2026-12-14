@@ -26,6 +26,8 @@ func TestParse(t *testing.T) {
 		{name: "inverted", src: "{{^hidden}}visible{{/hidden}}", want: "visible"},
 		{name: "inverted whitespace", src: "{{^ \thidden \t\n}}visible{{/hidden}}", want: "visible"},
 		{name: "nested sections", src: "{{#show}}a{{#show}}b{{/show}}{{^hidden}}c{{/hidden}}d{{/show}}", want: "abcd"},
+		{name: "mismatched legacy closing", src: "{{#show}}ok{{/other}}", want: "ok"},
+		{name: "nested closing whitespace", src: "{{#show}}a{{^hidden}}b{{ / other }}c{{ / show }}", want: "abc"},
 	}
 
 	data := InterfaceMap{"name": "Panda", "person.name": "Gopher", "html": "<b>hello</b>", "person.html": "<i>hi</i>", "show": true, "hidden": false}

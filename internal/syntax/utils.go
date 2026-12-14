@@ -2,6 +2,7 @@
 package syntax
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -32,18 +33,48 @@ const (
 )
 
 func findSectionEnd(in []byte) (start, end int) {
+	start, end = -1, -1
+	scanSections(in, []int{-1}, func(open, closeStart, closeEnd int) (more bool) {
+		if open != -1 {
+			return true
+		}
+
+		start, end = closeStart, closeEnd
+		return false
+	})
+	return start, end
+}
+
+func findSectionEnds(in []byte) (out map[int]sectionEnd) {
+	out = make(map[int]sectionEnd)
+	scanSections(in, nil, func(open, start, end int) (more bool) {
+		out[open] = sectionEnd{start: start, end: end}
+		return true
+	})
+	return out
+}
+
+func scanSections(in []byte, stack []int, emit func(int, int, int) bool) {
 	var (
-		state       = scanText
-		level uint8 = 1
+		state = scanText
+		start int
 	)
 
-	for i, b := range in {
+	for i := 0; i < len(in); i++ {
+		b := in[i]
 		switch state {
 		case scanText:
-			if b == charLCurly {
-				start = i
-				state = scanBrace
+			if b != charLCurly {
+				next := bytes.IndexByte(in[i+1:], charLCurly)
+				if next < 0 {
+					return
+				}
+
+				i += next + 1
 			}
+
+			start = i
+			state = scanBrace
 		case scanBrace:
 			switch b {
 			case charLCurly:
@@ -54,7 +85,7 @@ func findSectionEnd(in []byte) (start, end int) {
 		case scanTag:
 			switch {
 			case b == charPound || b == charCaret:
-				level++
+				stack = append(stack, start)
 				state = scanText
 			case b == charFSlash:
 				state = scanCloseStart
@@ -85,15 +116,18 @@ func findSectionEnd(in []byte) (start, end int) {
 				state = scanText
 			}
 		case scanCloseEnd:
-			level--
 			state = scanText
-			if level == 0 {
-				return start, i
+			if len(stack) == 0 {
+				continue
+			}
+
+			open := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if !emit(open, start, i) {
+				return
 			}
 		}
 	}
-
-	return -1, -1
 }
 
 func isChar(b byte) bool {
