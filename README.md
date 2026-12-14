@@ -1,5 +1,16 @@
 # Mustache &emsp; [![GoDoc][GoDoc Badge]][GoDoc URL] [![Coverage][Coverage Badge]][Coverage URL] [![CI][CI Badge]][CI URL] [![Go Version][Go Version Badge]][Go Version URL]
 
+[GoDoc Badge]: https://pkg.go.dev/badge/github.com/itsmontoya/mustache
+[GoDoc URL]: https://pkg.go.dev/github.com/itsmontoya/mustache
+[Coverage Badge]: https://codecov.io/gh/itsmontoya/mustache/branch/master/graph/badge.svg
+[Coverage URL]: https://codecov.io/gh/itsmontoya/mustache
+[CI Badge]: https://github.com/itsmontoya/mustache/actions/workflows/ci.yml/badge.svg
+[CI URL]: https://github.com/itsmontoya/mustache/actions/workflows/ci.yml
+[Go Version Badge]: https://img.shields.io/badge/Go-1.27.3+-00ADD8?logo=go&logoColor=white
+[Go Version URL]: go.mod
+
+![Mustache billboard](billboard.webp)
+
 Mustache is a Go template parser and renderer with escaped values, sections, inverted sections, file partials, and custom data providers. It implements a subset of Mustache syntax and uses only the Go standard library. External comparison tooling lives in the separate [benchmark module](benchmarks/README.md).
 
 ## Installation
@@ -210,12 +221,3 @@ The root package owns the public encoder, template, renderer, and data adapters.
 ## License
 
 The repository's [LICENCE](LICENCE) file is currently empty.
-
-[GoDoc Badge]: https://pkg.go.dev/badge/github.com/itsmontoya/mustache
-[GoDoc URL]: https://pkg.go.dev/github.com/itsmontoya/mustache
-[Coverage Badge]: https://codecov.io/gh/itsmontoya/mustache/branch/master/graph/badge.svg
-[Coverage URL]: https://codecov.io/gh/itsmontoya/mustache
-[CI Badge]: https://github.com/itsmontoya/mustache/actions/workflows/ci.yml/badge.svg
-[CI URL]: https://github.com/itsmontoya/mustache/actions/workflows/ci.yml
-[Go Version Badge]: https://img.shields.io/badge/Go-1.27.3+-00ADD8?logo=go&logoColor=white
-[Go Version URL]: go.mod
