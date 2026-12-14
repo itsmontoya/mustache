@@ -25,6 +25,8 @@ These benchmarks measure successful, single-threaded in-memory operations. They 
 
 See [BASELINE.md](BASELINE.md) for the recorded environment, sample medians, and raw results.
 
+The [root README](../README.md#benchmarks) summarizes a fresh comparison at `27e21c4`, including the reflection path's map lookup costs. Raw samples cover [all comparison fixtures](results/readme-comparison.txt) and [local reflection/provider workloads](results/readme-reflection.txt); its reproduction commands use the current harness.
+
 The [stdlib comparison](STDLIB.md) records rendering measurements after replacing the library dependencies, with the original baseline preserved.
 
 The original [baseline](BASELINE.md) and [stdlib comparison](STDLIB.md) were measured before the encoder API. Their raw results and harness revisions remain unchanged; current runs use the encoder.

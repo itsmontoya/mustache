@@ -165,6 +165,45 @@ type User struct {
 
 The existing map wrappers (`StringMap`, `BytesMap`, and `InterfaceMap`) remain providers with exact-key lookups. The exported slice adapters (`StringSlice`, `ByteSlice`, `IntSlice`, `Int32Slice`, `Int64Slice`, `Float32Slice`, and `Float64Slice`) still expose `Values()` to convert a slice to `[]Aficionado`. Conversion is unnecessary for ordinary reflected lists. Providers retain the direct callback formatting path; reflection map lookups have additional costs, detailed in the [reflection measurements](benchmarks/REFLECTION.md).
 
+### Using the reflection path
+
+Pass ordinary Go data directly to `Encode`; no provider implementation or registration is required. For example, using the imports from the quick start:
+
+```go
+type Person struct {
+	Name   string `mustache:"name"`
+	Secret string `mustache:"-"`
+}
+
+var (
+	tmpl *mustache.Template
+	out  bytes.Buffer
+	err  error
+	data = struct {
+		People []Person `mustache:"people"`
+	}{
+		People: []Person{{Name: "Go"}, {Name: "Mustache"}},
+	}
+)
+
+if tmpl, err = mustache.Parse([]byte("{{#people}}[{{name}}]{{/people}}"), ""); err != nil {
+	log.Fatal(err)
+}
+
+enc := mustache.NewEncoder(&out)
+if err = enc.Encode(tmpl, &data); err != nil {
+	log.Fatal(err)
+}
+
+fmt.Println(out.String()) // [Go][Mustache]
+```
+
+The pointer root, tagged struct fields, and typed list all use reflection. If a selected object implements `Aficionado`, its provider takes precedence when entered as a section or list element. Dotted paths stop at providers; use a section to invoke one.
+
+Metadata is built lazily for the types and keys encountered during rendering. The cache belongs to the parsed template, is shared with sections and partials, and supports concurrent use by separate encoders. Reusing a template avoids rebuilding metadata; each render still reads the current data, so sequential changes to field or map values are visible. Cache entries retain types and lookup keys until the template is collected, never rendered data instances. Callers must synchronize concurrent data mutations.
+
+Reflection uses standard Go APIs without unsafe access. Struct fields and typed list elements are read directly without building provider slices. Successful reflected map lookups allocate through `reflect.Value.MapIndex`, even after metadata is warm. For frequent map rendering, explicitly converting a map to `StringMap`, `BytesMap`, or `InterfaceMap` selects the direct provider path; raw maps nested inside those providers still use reflection. See the measurements below for the distinction between warmed rendering and parsing plus first use.
+
 ### Custom data providers
 
 Implement `Aficionado.MarshalMustache` and return the result of `Renderer.ForEach`. The callback resolves each key requested by the template:
@@ -204,6 +243,66 @@ Pass a template containing `{{name}}` and `User{Name: "Gopher"}` to `Encoder.Enc
 Use `mustache.NewEncoder(writer).Encode(template, data)` for new code. `Template.Render` remains as a deprecated compatibility API; its callback receives borrowed bytes that must be copied before retaining them, and it can receive partial output alongside an error. The deprecated package-level `mustache.Render` helper remains a no-op.
 
 Rendering errors from built-in map providers, root lists, and list sections now propagate instead of being discarded or overwritten. Custom providers should return the error from `Renderer.ForEach`, as in the example above.
+
+## Benchmarks
+
+Measured on 2026-12-14 using an Apple M3, macOS 26.5.2, Go 1.27.3 (`darwin/arm64`), one Go CPU, and default GC/memory-limit settings. The local library and comparison harness are from `27e21c4`; `hoisie/mustache` is pinned to `6375acf62c69` (`v0.0.0-20160804235033-6375acf62c69`) in [benchmarks/go.mod](benchmarks/go.mod). Tables report medians of five 200 ms samples run sequentially without race or coverage instrumentation. Lower values are better; small timing differences do not establish statistical significance.
+
+### Rendering compared with hoisie/mustache
+
+Both libraries render the same templates and raw maps/lists to owned strings after parsing and warm-up. Local rendering reuses an encoder with a `strings.Builder` reset per operation; hoisie returns a string. Construction and output checks are outside the render timer. These local map workloads use reflection, including maps inside lists; they do not substitute custom providers for the comparison.
+
+| Workload | Local ns/op | Hoisie ns/op | Local B/op | Hoisie B/op | Local allocs/op | Hoisie allocs/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Literal | 58.0 | 74.1 | 16 | 168 | 1 | 5 |
+| Value | 164.9 | 192.2 | 32 | 216 | 2 | 9 |
+| RepeatedValues | 1498.0 | 1825.0 | 368 | 1160 | 17 | 70 |
+| Escaped | 241.1 | 305.5 | 96 | 456 | 2 | 10 |
+| EscapeDense | 2596.0 | 3056.0 | 2064 | 6712 | 2 | 14 |
+| Unescaped | 152.0 | 161.5 | 32 | 200 | 2 | 7 |
+| Numbers | 441.3 | 463.4 | 64 | 312 | 4 | 17 |
+| MissingValue | 114.5 | 118.8 | 16 | 184 | 1 | 6 |
+| Section | 292.9 | 306.1 | 48 | 288 | 3 | 13 |
+| Inverted | 182.7 | 192.5 | 24 | 232 | 2 | 9 |
+| LargeTemplate | 11693.0 | 15343.0 | 5120 | 17432 | 129 | 523 |
+| List10 | 1699.0 | 1837.0 | 336 | 1896 | 12 | 62 |
+| List100 | 16312.0 | 16106.0 | 3152 | 17304 | 102 | 518 |
+| NestedSections | 626.9 | 618.0 | 80 | 496 | 5 | 23 |
+
+Local rendering allocates less in these fixtures, but is slower for List100 and NestedSections in this run. Successful reflected map lookups still allocate per lookup. Escaping fixtures also have different output lengths: local rendering emits numeric entities for `<`, `>`, and `&`, while hoisie emits named entities. Both representations are checked explicitly before timing.
+
+The [raw comparison samples](benchmarks/results/readme-comparison.txt) include every fixture for parsing, rendering, and parsing plus rendering. Parsing uses resident source; combined operations include local encoder construction and an owned output string. These are single-threaded in-memory measurements, excluding file I/O and concurrent throughput, and do not demonstrate Mustache specification conformance or guarantee performance on other hosts. See the [benchmark methodology](benchmarks/README.md) for fixture details and historical results.
+
+### Reflection and provider costs
+
+These local fixtures reuse preconstructed data and write to `io.Discard`, excluding owned-string output costs. Warm rows reuse a parsed template and encoder after output validation. The cold row parses a fresh template and builds its first metadata on every operation, so it includes parsing as well as first rendering. These numbers are separate from the hoisie comparison above.
+
+| Workload | ns/op | B/op | allocs/op |
+| --- | ---: | ---: | ---: |
+| Struct | 156.8 | 0 | 0 |
+| StructPointer | 169.2 | 0 | 0 |
+| TypedList100 | 8279.0 | 0 | 0 |
+| ProviderList100 | 5324.0 | 0 | 0 |
+| RawMap | 237.5 | 32 | 2 |
+| Provider | 73.1 | 0 | 0 |
+| Array | 255.4 | 0 | 0 |
+| Cold parse + first render | 1107.0 | 2219 | 30 |
+
+Struct, StructPointer, RawMap, and Provider each render `{{Name}}/{{Count}}`; Provider uses `InterfaceMap`. TypedList100 and ProviderList100 each render one name per item, using a typed struct slice and a provider slice respectively. Warm zero-allocation results apply to these fixtures: buffer growth, pool misses, caller-side boxing, complex-number formatting, and map lookups can allocate. See the [raw reflection samples](benchmarks/results/readme-reflection.txt) and [reflection design and historical measurements](benchmarks/REFLECTION.md).
+
+### Reproducing the measurements
+
+From the repository root:
+
+```sh
+# Same raw map/list workloads for both libraries; includes output ownership.
+(cd benchmarks && GOMAXPROCS=1 go test -run '^$' -bench . -benchmem -benchtime=200ms -count=5 -cpu=1 ./...)
+
+# Local reflection/provider workloads writing to io.Discard.
+GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -benchtime=200ms -count=5 -cpu=1 .
+```
+
+Close other intensive workloads and compare runs on the same machine and Go version. The comparison dependency stays in the separate benchmark module; the library uses only the standard library.
 
 ## Development
 
