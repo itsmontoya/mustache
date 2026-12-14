@@ -1,0 +1,76 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/mustache/benchmarks
+cpu: Apple M3
+BenchmarkRender/Literal/Local   	 4546539	        53.58 ns/op	 242.63 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Literal/Local   	 4458631	        53.81 ns/op	 241.59 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Literal/Local   	 4463551	        53.72 ns/op	 242.01 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Literal/Local   	 4465600	        55.26 ns/op	 235.23 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Literal/Local   	 4334068	        56.48 ns/op	 230.19 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Value/Local     	 1525176	       156.9 ns/op	  82.88 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/Value/Local     	 1534106	       157.2 ns/op	  82.67 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/Value/Local     	 1536678	       156.1 ns/op	  83.28 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/Value/Local     	 1539963	       156.3 ns/op	  83.17 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/Value/Local     	 1539698	       164.5 ns/op	  79.03 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/RepeatedValues/Local         	  164329	      1432 ns/op	  78.19 MB/s	     368 B/op	      17 allocs/op
+BenchmarkRender/RepeatedValues/Local         	  164665	      1441 ns/op	  77.71 MB/s	     368 B/op	      17 allocs/op
+BenchmarkRender/RepeatedValues/Local         	  168110	      1469 ns/op	  76.22 MB/s	     368 B/op	      17 allocs/op
+BenchmarkRender/RepeatedValues/Local         	  168376	      1436 ns/op	  77.98 MB/s	     368 B/op	      17 allocs/op
+BenchmarkRender/RepeatedValues/Local         	  167761	      1475 ns/op	  75.94 MB/s	     368 B/op	      17 allocs/op
+BenchmarkRender/Escaped/Local                	 1000000	       235.9 ns/op	 292.54 MB/s	      96 B/op	       2 allocs/op
+BenchmarkRender/Escaped/Local                	 1000000	       237.0 ns/op	 291.18 MB/s	      96 B/op	       2 allocs/op
+BenchmarkRender/Escaped/Local                	 1000000	       248.5 ns/op	 277.67 MB/s	      96 B/op	       2 allocs/op
+BenchmarkRender/Escaped/Local                	 1000000	       240.4 ns/op	 286.97 MB/s	      96 B/op	       2 allocs/op
+BenchmarkRender/Escaped/Local                	 1000000	       238.9 ns/op	 288.85 MB/s	      96 B/op	       2 allocs/op
+BenchmarkRender/EscapeDense/Local            	   91455	      2587 ns/op	 742.28 MB/s	    2064 B/op	       2 allocs/op
+BenchmarkRender/EscapeDense/Local            	   93063	      2578 ns/op	 744.81 MB/s	    2064 B/op	       2 allocs/op
+BenchmarkRender/EscapeDense/Local            	   92972	      2574 ns/op	 746.00 MB/s	    2064 B/op	       2 allocs/op
+BenchmarkRender/EscapeDense/Local            	   93056	      2608 ns/op	 736.13 MB/s	    2064 B/op	       2 allocs/op
+BenchmarkRender/EscapeDense/Local            	   93172	      2569 ns/op	 747.40 MB/s	    2064 B/op	       2 allocs/op
+BenchmarkRender/Unescaped/Local              	 1411684	       167.6 ns/op	  77.57 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/Unescaped/Local              	 1520095	       152.8 ns/op	  85.06 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/Unescaped/Local              	 1536236	       150.0 ns/op	  86.67 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/Unescaped/Local              	 1531842	       147.8 ns/op	  87.97 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/Unescaped/Local              	 1628852	       151.4 ns/op	  85.89 MB/s	      32 B/op	       2 allocs/op
+BenchmarkRender/Numbers/Local                	  585949	       420.1 ns/op	  28.57 MB/s	      64 B/op	       4 allocs/op
+BenchmarkRender/Numbers/Local                	  599150	       424.6 ns/op	  28.26 MB/s	      64 B/op	       4 allocs/op
+BenchmarkRender/Numbers/Local                	  590962	       426.3 ns/op	  28.15 MB/s	      64 B/op	       4 allocs/op
+BenchmarkRender/Numbers/Local                	  584224	       403.6 ns/op	  29.73 MB/s	      64 B/op	       4 allocs/op
+BenchmarkRender/Numbers/Local                	  593172	       393.3 ns/op	  30.51 MB/s	      64 B/op	       4 allocs/op
+BenchmarkRender/MissingValue/Local           	 2087122	       112.6 ns/op	  97.68 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/MissingValue/Local           	 2154127	       112.4 ns/op	  97.86 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/MissingValue/Local           	 2125065	       112.0 ns/op	  98.18 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/MissingValue/Local           	 2153245	       115.4 ns/op	  95.29 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/MissingValue/Local           	 2135042	       112.5 ns/op	  97.81 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Section/Local                	  939778	       268.7 ns/op	  48.39 MB/s	      48 B/op	       3 allocs/op
+BenchmarkRender/Section/Local                	  948615	       271.2 ns/op	  47.94 MB/s	      48 B/op	       3 allocs/op
+BenchmarkRender/Section/Local                	  922573	       266.7 ns/op	  48.74 MB/s	      48 B/op	       3 allocs/op
+BenchmarkRender/Section/Local                	  948116	       265.0 ns/op	  49.05 MB/s	      48 B/op	       3 allocs/op
+BenchmarkRender/Section/Local                	  949616	       265.5 ns/op	  48.97 MB/s	      48 B/op	       3 allocs/op
+BenchmarkRender/Inverted/Local               	 1339856	       182.2 ns/op	  43.90 MB/s	      24 B/op	       2 allocs/op
+BenchmarkRender/Inverted/Local               	 1354864	       176.1 ns/op	  45.44 MB/s	      24 B/op	       2 allocs/op
+BenchmarkRender/Inverted/Local               	 1371738	       174.3 ns/op	  45.91 MB/s	      24 B/op	       2 allocs/op
+BenchmarkRender/Inverted/Local               	 1327809	       175.7 ns/op	  45.53 MB/s	      24 B/op	       2 allocs/op
+BenchmarkRender/Inverted/Local               	 1375429	       174.8 ns/op	  45.76 MB/s	      24 B/op	       2 allocs/op
+BenchmarkRender/LargeTemplate/Local          	   21445	     11693 ns/op	 262.71 MB/s	    5120 B/op	     129 allocs/op
+BenchmarkRender/LargeTemplate/Local          	   20728	     11502 ns/op	 267.09 MB/s	    5120 B/op	     129 allocs/op
+BenchmarkRender/LargeTemplate/Local          	   20541	     11438 ns/op	 268.57 MB/s	    5120 B/op	     129 allocs/op
+BenchmarkRender/LargeTemplate/Local          	   21073	     11566 ns/op	 265.61 MB/s	    5120 B/op	     129 allocs/op
+BenchmarkRender/LargeTemplate/Local          	   20641	     11519 ns/op	 266.70 MB/s	    5120 B/op	     129 allocs/op
+BenchmarkRender/List10/Local                 	  146336	      1759 ns/op	  85.25 MB/s	     336 B/op	      12 allocs/op
+BenchmarkRender/List10/Local                 	  155164	      1705 ns/op	  87.99 MB/s	     336 B/op	      12 allocs/op
+BenchmarkRender/List10/Local                 	  157843	      1661 ns/op	  90.32 MB/s	     336 B/op	      12 allocs/op
+BenchmarkRender/List10/Local                 	  157632	      1658 ns/op	  90.49 MB/s	     336 B/op	      12 allocs/op
+BenchmarkRender/List10/Local                 	  157135	      1611 ns/op	  93.14 MB/s	     336 B/op	      12 allocs/op
+BenchmarkRender/List100/Local                	   16004	     15009 ns/op	  99.94 MB/s	    3152 B/op	     102 allocs/op
+BenchmarkRender/List100/Local                	   15442	     14948 ns/op	 100.34 MB/s	    3152 B/op	     102 allocs/op
+BenchmarkRender/List100/Local                	   15648	     15267 ns/op	  98.25 MB/s	    3152 B/op	     102 allocs/op
+BenchmarkRender/List100/Local                	   15771	     15834 ns/op	  94.73 MB/s	    3152 B/op	     102 allocs/op
+BenchmarkRender/List100/Local                	   15456	     15355 ns/op	  97.69 MB/s	    3152 B/op	     102 allocs/op
+BenchmarkRender/NestedSections/Local         	  429946	       619.4 ns/op	  19.37 MB/s	      80 B/op	       5 allocs/op
+BenchmarkRender/NestedSections/Local         	  438643	       601.1 ns/op	  19.96 MB/s	      80 B/op	       5 allocs/op
+BenchmarkRender/NestedSections/Local         	  435561	       600.2 ns/op	  19.99 MB/s	      80 B/op	       5 allocs/op
+BenchmarkRender/NestedSections/Local         	  441388	       582.4 ns/op	  20.60 MB/s	      80 B/op	       5 allocs/op
+BenchmarkRender/NestedSections/Local         	  437296	       578.1 ns/op	  20.76 MB/s	      80 B/op	       5 allocs/op
+PASS
+ok  	github.com/itsmontoya/mustache/benchmarks	22.656s

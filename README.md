@@ -64,11 +64,11 @@ Reuse an encoder for sequential calls with the same or different parsed template
 | `{{name}}` | Looks up a value and escapes `&`, `<`, `>`, double quotes, and single quotes. |
 | `{{{html}}}` | Inserts a value without escaping. |
 | `{{#enabled}}...{{/enabled}}` | Renders a section with its data or repeats it for list elements. A boolean `true` retains the current data; `false` or a missing value skips the section. |
-| `{{^items}}...{{/items}}` | Renders an inverted section for `false`, nil/missing values, or supported empty strings, maps, and slices. |
-| `{{.}}` | Reads the current scalar inside a primitive list section. |
+| `{{^items}}...{{/items}}` | Renders an inverted section for `false`, nil/missing values, or reflected empty strings, maps, slices, and arrays. |
+| `{{.}}` | Reads the current scalar, including scalar root data and list elements. |
 | `{{>card.mustache}}` | Includes a partial file loaded during parsing. |
 
-Variable names accept ASCII letters and periods. A dotted key such as `{{person.name}}` is passed to the data provider literally; built-in maps do not traverse nested objects. Digits and underscores in variable names are unsupported. Spaces, tabs, and newlines may surround tag names.
+Variable names accept ASCII letters, digits, underscores, and periods. Reflection resolves dotted paths through structs and maps, preferring an exact field or map key before traversal. An `Aficionado` receives the requested key literally and controls its own lookups. Spaces, tabs, and newlines may surround tag names.
 
 ### Sections and lists
 
@@ -120,23 +120,39 @@ if err = enc.Encode(tmpl, mustache.StringMap{"name": "Gopher"}); err != nil {
 fmt.Println(out.String()) // User: <b>Gopher</b>
 ```
 
-Partial paths may contain letters, periods, and forward slashes, such as `parts/card.mustache`. They are joined to the base directory passed to `Parse`. Nested partials use that same base directory. Files are read during parsing; parse again to pick up file changes. Partial syntax and file failures match `ErrInvalidSyntax` through `errors.Is`. File failures also wrap their underlying cause, such as `os.ErrNotExist`. Read and close errors retain the partial path and both causes when they fail together.
+Partial paths may contain letters, digits, underscores, periods, and forward slashes, such as `parts/card.mustache`. They are joined to the base directory passed to `Parse`. Nested partials use that same base directory. Files are read during parsing; parse again to pick up file changes. Partial syntax and file failures match `ErrInvalidSyntax` through `errors.Is`. File failures also wrap their underlying cause, such as `os.ErrNotExist`. Read and close errors retain the partial path and both causes when they fail together.
 
 ## Supported data
 
-Root data and section values can use the following forms:
+Data that implements `Aficionado` uses that provider directly. Every other type uses reflection metadata cached by the parsed template and shared safely across its encoders. The cache stores type descriptions, exported field indexes, and converted map lookup keys; it does not retain rendered data instances. Reuse parsed templates to amortize metadata construction.
 
 | Data | Use |
 | --- | --- |
-| `map[string]string`, `map[string][]byte`, `map[string]interface{}` | Look up values by key. The package also provides `StringMap`, `BytesMap`, and `InterfaceMap` wrappers. |
-| `Aficionado` | Supply values through a custom provider. |
-| `[]Aficionado` | Iterate providers with a list section. |
-| `[]interface{}` | Iterate supported maps and providers. |
-| `[]string`, `[]byte`, `[]int`, `[]int32`, `[]int64`, `[]float32`, `[]float64` | Iterate primitive values through `{{.}}`. A byte slice used as a list produces numeric byte values. |
+| `Aficionado` | Supply data directly, with priority over reflection at roots and inside sections and lists. |
+| Structs | Look up exported fields by their exact names or `mustache` tags. |
+| Maps | Look up string, named-string, interface-held string, boolean, or numeric keys. Keys are converted from tag text to the map's key type. |
+| Slices and arrays | Iterate elements with a list section, including typed structs, pointers, scalars, providers, and mixed interface values. |
+| Strings, booleans, integers, unsigned integers, `uintptr`, floats, and complex numbers | Render a root scalar with `{{.}}`, or interpolate a selected field or map value. Named types are supported. |
+| Pointers and interfaces | Follow the contained value, stopping when a value implements `Aficionado`. Nil values produce no interpolated text. |
 
-Interpolated values support strings, byte slices, booleans, all built-in signed and unsigned integer types except `uintptr`, and `float32`/`float64`. A byte slice used as an interpolated value is emitted as text. Nil or missing values render no text. Arbitrary structs require an `Aficionado` implementation.
+A byte slice, including a named byte slice, is emitted as text when interpolated and as numeric bytes when iterated. Other collections, structs, and maps are data contexts rather than scalar text: access their fields or use sections instead of interpolating the object itself. String formatting methods are not invoked automatically. Functions, channels, and unsafe pointers return `ErrUnsupportedType` when used. Pointer/interface cycles are detected. Unused field values are not evaluated. Map keys without a supported textual conversion cannot be selected by name, and all tag names remain subject to the syntax above.
 
-The exported slice adapters (`StringSlice`, `ByteSlice`, `IntSlice`, `Int32Slice`, `Int64Slice`, `Float32Slice`, and `Float64Slice`) also expose `Values()` to convert a slice to `[]Aficionado`.
+For reflected sections, false, nil, empty strings, and empty collections skip the body. Numeric zero and non-nil structs are truthy. A true boolean retains the current data; other nonempty scalar/object sections use the selected value. Arrays and slices iterate directly without allocating provider slices. Inverted sections retain the parent data when their value is empty or missing. Nil list elements supply an empty context; a nil `Aficionado` interface element still returns `ErrUnsupportedType`. Providers control their own receiver behavior, including typed nil receivers.
+
+### Struct fields
+
+Use exact exported names, or rename fields with a `mustache` tag:
+
+```go
+type User struct {
+	Name   string `mustache:"name"`
+	Secret string `mustache:"-"`
+}
+```
+
+`{{name}}` selects `Name`; `{{Name}}` and `{{Secret}}` select nothing. Unexported fields are hidden. Embedded fields follow Go's promoted-field visibility; naming or excluding an embedded field with a tag prevents its children from being promoted. Duplicate tag names are treated as ambiguous and hidden. Nested objects are available through sections or dotted paths such as `{{User.Name}}`; dotted traversal stops at providers, which should be entered with a section.
+
+The existing map wrappers (`StringMap`, `BytesMap`, and `InterfaceMap`) remain providers with exact-key lookups. The exported slice adapters (`StringSlice`, `ByteSlice`, `IntSlice`, `Int32Slice`, `Int64Slice`, `Float32Slice`, and `Float64Slice`) still expose `Values()` to convert a slice to `[]Aficionado`. Conversion is unnecessary for ordinary reflected lists. Providers retain the direct callback formatting path; reflection map lookups have additional costs, detailed in the [reflection measurements](benchmarks/REFLECTION.md).
 
 ### Custom data providers
 
@@ -168,7 +184,7 @@ Pass a template containing `{{name}}` and `User{Name: "Gopher"}` to `Encoder.Enc
 ## Current limitations
 
 - Comments, delimiter changes, lambdas, and the `{{&name}}` unescaped form are unsupported. Use triple braces for unescaped values.
-- Built-in maps use exact keys. Section bodies receive the selected section value without a parent-context lookup stack.
+- Map providers use exact keys. Reflected objects support dotted traversal. Section bodies receive the selected section value without a parent-context lookup stack.
 - Parser validation is incomplete: some unfinished tags and mismatched section names may be accepted.
 - `ErrUnsupportedType` identifies unsupported data, including `[]Aficionado{nil}`, and `ErrInvalidSyntax` identifies parser failures. Missing or invalid partial files match `ErrInvalidSyntax` through `errors.Is`.
 
@@ -187,9 +203,9 @@ go test ./...
 go vet ./...
 ```
 
-See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the remaining gaps behind the current 99.1% statement coverage. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
+See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the remaining gaps behind the current 99.7% statement coverage. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
 
-The root package owns the public encoder, template, renderer, and data adapters. [internal/syntax](internal/syntax) owns parsing and partial loading; [internal/buffer](internal/buffer) owns buffer reuse. Primary types keep their definitions and methods in one file, and each package's standalone helpers live in `utils.go`.
+The root package owns the public encoder, template, renderer, and data adapters. [internal/syntax](internal/syntax) owns parsing and partial loading; [internal/data](internal/data) owns cached reflection; [internal/buffer](internal/buffer) owns buffer reuse. Primary types keep their definitions and methods in one file, and each package's standalone helpers live in `utils.go`.
 
 ## License
 
