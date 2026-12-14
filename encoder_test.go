@@ -692,7 +692,7 @@ func BenchmarkEncoderReflectionCold(b *testing.B) {
 	}{Name: "Gopher", Count: 42}
 	enc := NewEncoder(io.Discard)
 	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		tmpl, err := Parse(source, "")
 		if err != nil {
 			b.Fatal(err)

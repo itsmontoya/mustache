@@ -310,6 +310,19 @@ go vet ./...
 go test ./...
 ```
 
+Run `make lint` to check formatting with `gofmt`, run `go vet` and `staticcheck`,
+and check `gopls` diagnostics. Formatting checks do not rewrite files. Static
+analysis covers the root module; the separate benchmark module has its own
+verification commands in [benchmarks/README.md](benchmarks/README.md).
+
+The target requires `staticcheck` and `gopls` on `PATH`, in addition to Go and Make.
+If needed, install them with:
+
+```sh
+go install honnef.co/go/tools/cmd/staticcheck@latest
+go install golang.org/x/tools/gopls@latest
+```
+
 Follow [AGENTS.md](AGENTS.md), [STYLEGUIDE.md](STYLEGUIDE.md), and [TESTING.md](TESTING.md) for contributor and coding-agent conventions.
 
 Licensed under the [MIT License](LICENSE).

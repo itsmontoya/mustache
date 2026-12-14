@@ -29,7 +29,8 @@ func Test_Cache_MakeValue(t *testing.T) {
 					t.Fatalf("map lookup = %q, %t; want %q", got, ok, value.Name)
 				}
 
-				if c.describe(reflect.TypeOf(value)) != c.describe(reflect.TypeOf(value)) {
+				desc := c.describe(reflect.TypeOf(value))
+				if c.describe(reflect.TypeOf(value)) != desc {
 					t.Fatal("type description was not cached")
 				}
 			}
