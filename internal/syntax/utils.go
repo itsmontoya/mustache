@@ -1,0 +1,126 @@
+// Package syntax parses Mustache source independently of data rendering.
+package syntax
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+)
+
+// ErrInvalidSyntax reports an invalid template.
+var ErrInvalidSyntax = errors.New("invalid syntax")
+
+// Parse builds a template while retaining source for literal token ranges.
+func Parse(source []byte, baseDir string) (out Template, err error) {
+	p := newParser(source, baseDir)
+	if err = p.parse(); err != nil {
+		return out, err
+	}
+
+	return makeTemplate(source, p.tokens), nil
+}
+
+const (
+	scanText uint8 = iota
+	scanBrace
+	scanTag
+	scanCloseStart
+	scanKey
+	scanKeyEnd
+	scanCloseEnd
+)
+
+func findSectionEnd(in []byte) (start, end int) {
+	var (
+		state       = scanText
+		level uint8 = 1
+	)
+
+	for i, b := range in {
+		switch state {
+		case scanText:
+			if b == charLCurly {
+				start = i
+				state = scanBrace
+			}
+		case scanBrace:
+			switch b {
+			case charLCurly:
+				state = scanTag
+			default:
+				state = scanText
+			}
+		case scanTag:
+			switch {
+			case b == charPound || b == charCaret:
+				level++
+				state = scanText
+			case b == charFSlash:
+				state = scanCloseStart
+			case !isWhiteSpace(b):
+				state = scanText
+			}
+		case scanCloseStart:
+			switch {
+			case isChar(b) || b == charPeriod:
+				state = scanKey
+			case !isWhiteSpace(b):
+				state = scanText
+			}
+		case scanKey:
+			switch {
+			case isWhiteSpace(b):
+				state = scanKeyEnd
+			case b == charRCurly:
+				state = scanCloseEnd
+			case !isChar(b):
+				state = scanText
+			}
+		case scanKeyEnd:
+			switch {
+			case b == charRCurly:
+				state = scanCloseEnd
+			case !isWhiteSpace(b):
+				state = scanText
+			}
+		case scanCloseEnd:
+			level--
+			state = scanText
+			if level == 0 {
+				return start, i
+			}
+		}
+	}
+
+	return -1, -1
+}
+
+func isChar(b byte) bool {
+	return (b >= lowerCaseStart && b <= lowerCaseEnd) || (b >= upperCaseStart && b <= upperCaseEnd)
+}
+
+func isWhiteSpace(b byte) bool {
+	return b == charSpace || b == charNewline || b == charTab
+}
+
+func loadPartial(name string) (source []byte, err error) {
+	var f *os.File
+	if f, err = os.Open(name); err != nil {
+		return nil, fmt.Errorf("open partial %q: %w", name, err)
+	}
+
+	return readPartial(f, name)
+}
+
+func readPartial(f io.ReadCloser, name string) (source []byte, err error) {
+	if source, err = io.ReadAll(f); err != nil {
+		err = fmt.Errorf("read partial %q: %w", name, err)
+	}
+
+	if closeErr := f.Close(); closeErr != nil {
+		return source, errors.Join(err, fmt.Errorf("close partial %q: %w", name, closeErr))
+	}
+
+	return source, err
+}

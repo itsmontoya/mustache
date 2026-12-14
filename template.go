@@ -1,32 +1,43 @@
 package mustache
 
-import "bytes"
+import (
+	"bytes"
 
-func newTemplate(tmpl []byte, tkns tokens) *Template {
-	return &Template{
-		tmpl: tmpl,
-		tkns: tkns,
-		bp:   bp,
-	}
+	"github.com/itsmontoya/mustache/internal/buffer"
+	"github.com/itsmontoya/mustache/internal/syntax"
+)
+
+const (
+	defaultBufferSize   = 32
+	bufferGrowthPercent = 130
+)
+
+var bp = buffer.NewPool(defaultBufferSize)
+
+func newTemplate(tree syntax.Template) (out *Template) {
+	out = new(Template)
+	out.tree = tree
+	out.bp = bp
+	return out
 }
 
-// Template is a parsed template
+// Template holds parsed syntax and reusable rendering buffers.
 type Template struct {
-	tmpl []byte
-	tkns tokens
-
-	bp *bufferPool
+	tree syntax.Template
+	bp   *buffer.Pool
 }
 
 func (t *Template) setBaseLen(baseLen int) {
 	if baseLen == -1 {
-		baseLen = len(t.tmpl)
+		baseLen = len(t.tree.Source)
 	}
 
-	if v := baseLen * 130 / 100; v < 32 {
+	size := baseLen * bufferGrowthPercent / 100
+	switch {
+	case size < defaultBufferSize:
 		t.bp = bp
-	} else {
-		t.bp = newBufferPool(v)
+	default:
+		t.bp = buffer.NewPool(size)
 	}
 }
 
@@ -47,7 +58,7 @@ func (t *Template) Render(data interface{}, fn func([]byte)) (err error) {
 
 func (t *Template) renderData(data interface{}, buf *bytes.Buffer) (ok bool, err error) {
 	var (
-		s       section
+		s       interface{}
 		invalid bool
 	)
 
@@ -61,30 +72,12 @@ func (t *Template) renderData(data interface{}, buf *bytes.Buffer) (ok bool, err
 
 	switch st := s.(type) {
 	case Aficionado:
-		return true, t.render(st, buf)
+		return true, render(&t.tree, st, buf)
 	case nil:
-		return true, t.renderList(nil, buf)
+		return true, renderList(&t.tree, nil, buf)
 	case []Aficionado:
-		return true, t.renderList(st, buf)
+		return true, renderList(&t.tree, st, buf)
 	default:
 		return false, ErrUnsupportedType
 	}
-}
-
-func (t *Template) render(a Aficionado, buf *bytes.Buffer) (err error) {
-	r := rp.Get()
-	defer rp.Put(r)
-	r.t = t
-	r.buf = buf
-	r.a = a
-	return a.MarshalMustache(r)
-}
-
-func (t *Template) renderList(as []Aficionado, buf *bytes.Buffer) (err error) {
-	r := rp.Get()
-	defer rp.Put(r)
-	r.t = t
-	r.buf = buf
-	r.as = as
-	return r.render()
 }

@@ -55,7 +55,7 @@ func Test_Renderer_ForEach(t *testing.T) {
 	}
 }
 
-func Test_Renderer_renderList(t *testing.T) {
+func Test_Renderer_render(t *testing.T) {
 	var tests = []struct {
 		name string
 		src  string

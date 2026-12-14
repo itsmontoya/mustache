@@ -5,21 +5,16 @@ Run the suite, static checks, and the same race-enabled coverage measurement use
 ```sh
 go test ./...
 go vet ./...
-go test -count=1 -race -covermode=atomic -coverprofile=/tmp/mustache-coverage.out ./...
+go test -count=1 -race -covermode=atomic -coverpkg=./... -coverprofile=/tmp/mustache-coverage.out ./...
 go tool cover -func=/tmp/mustache-coverage.out
 ```
 
 Tests assert rendered output, supported value conversions, section behavior, syntax errors, partial-file failures, provider errors, callback compatibility, writer failures, short writes, encoder reuse, and concurrent rendering. Comparison benchmarks live in the separate [benchmarks](benchmarks/README.md) module. From that directory, run `go test -run '^$' -bench . -benchtime=1x ./...` for a correctness smoke check; see its documentation for repeated measurements and recorded baseline results.
 
-Statement coverage is **98.9% (518 of 524 statements)**, up from about 51% after repairing the original test suite. The six uncovered statements are:
+Coverage uses `-coverpkg=./...` so public API tests also exercise the internal parser and buffer package counters. Use the `total` reported by `go tool cover -func` for combined library coverage; individual test binaries may report a lower percentage because each one exercises only part of the library.
 
-| Location | Remaining statements | Reason |
-| --- | ---: | --- |
-| Package-level `Render` | 1 | Existing no-op placeholder; completing its public behavior needs a separate change. Use `Parse` followed by `NewEncoder(w).Encode(tmpl, data)`. |
-| `parser.parse` | 1 | No parser transition enters `stateRootEnd`. |
-| `getSection` | 1 | The initial nil guard makes the later nil switch case unreachable. |
-| `Renderer.processSection` | 1 | The conversion helpers only return the types already handled by the switch. |
-| `Renderer.processInvertedSection` | 1 | The conversion helper only returns the types already handled by the switch. |
-| `Template.renderData` | 1 | The conversion helper only returns the types already handled by the switch. |
+Combined statement coverage is **99.1% (454 of 458 statements)**.
 
-No coverage exclusions or synthetic parser states are used to inflate the result. Reaching 100% requires addressing the placeholder and the unreachable code.
+The four uncovered statements are the deprecated package-level `Render` no-op and defensive fallback branches in `Renderer.processSection`, `Renderer.processInvertedSection`, and `Template.renderData`. No exclusions or synthetic parser states are used to raise the result.
+
+The syntax package has direct AST, scanner, and malformed-input tests; public API tests keep the rendering and error-mapping assertions. Fault-injected partial readers check read failures, close failures, and preservation of both causes. The encoder error tests also reject nil providers without writing output or panicking.

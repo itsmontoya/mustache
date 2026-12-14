@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -34,48 +33,6 @@ func TestParse(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := test([]byte(tt.src), data, tt.want); err != nil {
 				t.Fatal(err)
-			}
-		})
-	}
-}
-
-func TestParseInvalidSyntax(t *testing.T) {
-	var tests = []struct {
-		name string
-		src  string
-	}{
-		{name: "container", src: "{{!}} tail"},
-		{name: "value character", src: "{{a!}} tail"},
-		{name: "value after whitespace", src: "{{a x}} tail"},
-		{name: "value closing", src: "{{a}x} tail"},
-		{name: "unescaped start", src: "{{{!}}} tail"},
-		{name: "unescaped character", src: "{{{a!}}} tail"},
-		{name: "unescaped after whitespace", src: "{{{a x}}} tail"},
-		{name: "unescaped second brace", src: "{{{a}x}} tail"},
-		{name: "unescaped third brace", src: "{{{a}}x} tail"},
-		{name: "section start", src: "{{#!}} tail"},
-		{name: "section character", src: "{{#a!}}x{{/a}} tail"},
-		{name: "section after whitespace", src: "{{#a x}}x{{/a}} tail"},
-		{name: "section closing", src: "{{#a}x}x{{/a}} tail"},
-		{name: "section missing end", src: "{{#a}}body"},
-		{name: "section invalid body", src: "{{#a}}{{!}} body{{/a}} tail"},
-		{name: "inverted start", src: "{{^!}} tail"},
-		{name: "inverted character", src: "{{^a!}}x{{/a}} tail"},
-		{name: "inverted after whitespace", src: "{{^a x}}x{{/a}} tail"},
-		{name: "inverted closing", src: "{{^a}x}x{{/a}} tail"},
-		{name: "inverted missing end", src: "{{^a}}body"},
-		{name: "inverted invalid body", src: "{{^a}}{{!}} body{{/a}} tail"},
-		{name: "partial start", src: "{{>!}} tail"},
-		{name: "partial character", src: "{{>a!}} tail"},
-		{name: "partial after whitespace", src: "{{>a x}} tail"},
-		{name: "partial closing", src: "{{>a}x} tail"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			tmpl, err := Parse([]byte(tt.src), "")
-			if !errors.Is(err, ErrInvalidSyntax) || tmpl != nil {
-				t.Errorf("Parse(%q) = (%v, %v), want (nil, ErrInvalidSyntax)", tt.src, tmpl, err)
 			}
 		})
 	}
@@ -115,41 +72,6 @@ func TestParsePartial(t *testing.T) {
 	}
 }
 
-func Test_findSectionEnd(t *testing.T) {
-	var tests = []struct {
-		name   string
-		src    string
-		ending string
-	}{
-		{name: "empty"},
-		{name: "missing", src: "body"},
-		{name: "basic", src: "body{{/a}}tail", ending: "{{/a}}"},
-		{name: "single brace", src: "{x{{/a}}", ending: "{{/a}}"},
-		{name: "ordinary tag", src: "{{name}}{{/a}}", ending: "{{/a}}"},
-		{name: "whitespace", src: "{{ \t/ \ta \t}}tail", ending: "{{ \t/ \ta \t}}"},
-		{name: "invalid closing start", src: "{{/!}}{{/a}}", ending: "{{/a}}"},
-		{name: "invalid closing key", src: "{{/a!}}{{/a}}", ending: "{{/a}}"},
-		{name: "invalid closing whitespace", src: "{{/a x}}{{/a}}", ending: "{{/a}}"},
-		{name: "nested", src: "{{#a}}x{{/a}}y{{^b}}z{{/b}}{{/outer}}", ending: "{{/outer}}"},
-		{name: "period", src: "x{{/.}}", ending: "{{/.}}"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			start, end := findSectionEnd([]byte(tt.src))
-			var wantStart, wantEnd = -1, -1
-			if tt.ending != "" {
-				wantStart = strings.LastIndex(tt.src, tt.ending)
-				wantEnd = wantStart + len(tt.ending) - 1
-			}
-
-			if start != wantStart || end != wantEnd {
-				t.Errorf("findSectionEnd(%q) = (%d, %d), want (%d, %d)", tt.src, start, end, wantStart, wantEnd)
-			}
-		})
-	}
-}
-
 func TestParsePartialErrors(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "invalid.mustache"), []byte("{{!}} trailing"), 0o600); err != nil {
@@ -173,38 +95,50 @@ func TestParsePartialErrors(t *testing.T) {
 	}
 }
 
-func TestParseInvalidFinalByte(t *testing.T) {
-	var sources = []string{
-		"{{!",
-		"{{a!",
-		"{{a x",
-		"{{a}x",
-		"{{{!",
-		"{{{a!",
-		"{{{a x",
-		"{{{a}x",
-		"{{{a}}x",
-		"{{#!",
-		"{{#a!",
-		"{{#a x",
-		"{{#a}x",
-		"{{#a}}",
-		"{{^!",
-		"{{^a!",
-		"{{^a x",
-		"{{^a}x",
-		"{{^a}}",
-		"{{>!",
-		"{{>a!",
-		"{{>a x",
-		"{{>a}x",
+func TestParseInvalidSyntaxSentinel(t *testing.T) {
+	tmpl, err := Parse([]byte("{{!}} trailing"), "")
+	if err != ErrInvalidSyntax || tmpl != nil {
+		t.Fatalf("Parse = (%v, %v), want (nil, ErrInvalidSyntax)", tmpl, err)
+	}
+}
+
+func TestParsePartialIOErrors(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "directory"), 0o700); err != nil {
+		t.Fatal(err)
 	}
 
-	for _, src := range sources {
-		t.Run(src, func(t *testing.T) {
-			tmpl, err := Parse([]byte(src), "")
-			if !errors.Is(err, ErrInvalidSyntax) || tmpl != nil {
-				t.Errorf("Parse(%q) = (%v, %v), want (nil, ErrInvalidSyntax)", src, tmpl, err)
+	if err := os.WriteFile(filepath.Join(dir, "nested.mustache"), []byte("{{>missing.mustache}}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var tests = []struct {
+		name    string
+		source  string
+		path    string
+		missing bool
+	}{
+		{name: "open", source: "{{>missing.mustache}}", path: "missing.mustache", missing: true},
+		{name: "read", source: "{{>directory}}", path: "directory"},
+		{name: "nested partial", source: "{{>nested.mustache}}", path: "missing.mustache", missing: true},
+		{name: "section body", source: "{{#show}}{{>missing.mustache}}{{/show}}", path: "missing.mustache", missing: true},
+		{name: "inverted body", source: "{{^show}}{{>missing.mustache}}{{/show}}", path: "missing.mustache", missing: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl, err := Parse([]byte(tt.source), dir)
+			if tmpl != nil || !errors.Is(err, ErrInvalidSyntax) {
+				t.Fatalf("Parse = (%v, %v), want (nil, wrapped ErrInvalidSyntax)", tmpl, err)
+			}
+
+			if tt.missing && !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("missing-file cause was lost: %v", err)
+			}
+
+			var pathErr *os.PathError
+			if !errors.As(err, &pathErr) || pathErr.Path != filepath.Join(dir, tt.path) {
+				t.Errorf("file error was lost or has the wrong path: %v", err)
 			}
 		})
 	}

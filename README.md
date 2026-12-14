@@ -120,7 +120,7 @@ if err = enc.Encode(tmpl, mustache.StringMap{"name": "Gopher"}); err != nil {
 fmt.Println(out.String()) // User: <b>Gopher</b>
 ```
 
-Partial paths may contain letters, periods, and forward slashes, such as `parts/card.mustache`. They are joined to the base directory passed to `Parse`. Nested partials use that same base directory. Files are read during parsing; parse again to pick up file changes. Missing files and partial syntax failures return `ErrInvalidSyntax`.
+Partial paths may contain letters, periods, and forward slashes, such as `parts/card.mustache`. They are joined to the base directory passed to `Parse`. Nested partials use that same base directory. Files are read during parsing; parse again to pick up file changes. Partial syntax and file failures match `ErrInvalidSyntax` through `errors.Is`. File failures also wrap their underlying cause, such as `os.ErrNotExist`. Read and close errors retain the partial path and both causes when they fail together.
 
 ## Supported data
 
@@ -170,7 +170,7 @@ Pass a template containing `{{name}}` and `User{Name: "Gopher"}` to `Encoder.Enc
 - Comments, delimiter changes, lambdas, and the `{{&name}}` unescaped form are unsupported. Use triple braces for unescaped values.
 - Built-in maps use exact keys. Section bodies receive the selected section value without a parent-context lookup stack.
 - Parser validation is incomplete: some unfinished tags and mismatched section names may be accepted.
-- `ErrUnsupportedType` identifies unsupported data and `ErrInvalidSyntax` identifies parser failures. Missing or invalid partial files return `ErrInvalidSyntax`.
+- `ErrUnsupportedType` identifies unsupported data, including `[]Aficionado{nil}`, and `ErrInvalidSyntax` identifies parser failures. Missing or invalid partial files match `ErrInvalidSyntax` through `errors.Is`.
 
 ## Migrating from callback rendering
 
@@ -187,7 +187,9 @@ go test ./...
 go vet ./...
 ```
 
-See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the remaining gaps behind the current 98.9% statement coverage. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
+See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the remaining gaps behind the current 99.1% statement coverage. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
+
+The root package owns the public encoder, template, renderer, and data adapters. [internal/syntax](internal/syntax) owns parsing and partial loading; [internal/buffer](internal/buffer) owns buffer reuse. Primary types keep their definitions and methods in one file, and each package's standalone helpers live in `utils.go`.
 
 ## License
 

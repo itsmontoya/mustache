@@ -1,6 +1,7 @@
 package benchmarks
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,10 +35,7 @@ func makeWorkloads() (out []workload) {
 			want.WriteString("<li>Gopher</li>")
 		}
 
-		name := "List10"
-		if size == 100 {
-			name = "List100"
-		}
+		name := "List" + strconv.Itoa(size)
 
 		out = append(out, workload{name: name, source: "{{#items}}<li>{{name}}</li>{{/items}}", data: map[string]interface{}{"items": items}, want: want.String()})
 	}
@@ -68,5 +66,128 @@ func checkHoisie(tb testing.TB, w workload, tmpl *hoisie.Template) {
 
 	if got := tmpl.Render(w.data); got != want {
 		tb.Fatalf("hoisie output = %q, want %q", got, want)
+	}
+}
+
+func benchmarkLocalParse(b *testing.B, w workload) {
+	source := []byte(w.source)
+	tmpl, err := local.Parse(source, "")
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	checkLocal(b, w, tmpl)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(source)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if localTemplate, err = local.Parse(source, ""); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func benchmarkHoisieParse(b *testing.B, w workload) {
+	tmpl, err := hoisie.ParseString(w.source)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	checkHoisie(b, w, tmpl)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(w.source)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if hoisieTemplate, err = hoisie.ParseString(w.source); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func benchmarkLocalRender(b *testing.B, w workload) {
+	tmpl, err := local.Parse([]byte(w.source), "")
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	checkLocal(b, w, tmpl)
+	var out strings.Builder
+	enc := local.NewEncoder(&out)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(w.want)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		out.Reset()
+		if err = enc.Encode(tmpl, w.data); err != nil {
+			b.Fatal(err)
+		}
+
+		rendered = out.String()
+	}
+}
+
+func benchmarkHoisieRender(b *testing.B, w workload) {
+	tmpl, err := hoisie.ParseString(w.source)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	checkHoisie(b, w, tmpl)
+	b.ReportAllocs()
+	want := w.want
+	if w.wantHoisie != "" {
+		want = w.wantHoisie
+	}
+
+	b.SetBytes(int64(len(want)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		rendered = tmpl.Render(w.data)
+	}
+}
+
+func benchmarkLocalParseRender(b *testing.B, w workload) {
+	source := []byte(w.source)
+	tmpl, err := local.Parse(source, "")
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	checkLocal(b, w, tmpl)
+	var out strings.Builder
+	b.ReportAllocs()
+	b.SetBytes(int64(len(source)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if tmpl, err = local.Parse(source, ""); err != nil {
+			b.Fatal(err)
+		}
+
+		out.Reset()
+		enc := local.NewEncoder(&out)
+		if err = enc.Encode(tmpl, w.data); err != nil {
+			b.Fatal(err)
+		}
+
+		rendered = out.String()
+	}
+}
+
+func benchmarkHoisieParseRender(b *testing.B, w workload) {
+	tmpl, err := hoisie.ParseString(w.source)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	checkHoisie(b, w, tmpl)
+	b.ReportAllocs()
+	b.SetBytes(int64(len(w.source)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if tmpl, err = hoisie.ParseString(w.source); err != nil {
+			b.Fatal(err)
+		}
+
+		rendered = tmpl.Render(w.data)
 	}
 }

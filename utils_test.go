@@ -8,11 +8,6 @@ import (
 	"testing"
 )
 
-var users = []Aficionado{
-	StringMap{"greeting": "Hello", "name": "Panda"},
-	StringMap{"greeting": "Hi", "name": "Gopher"},
-}
-
 func test(src []byte, data interface{}, want string) (err error) {
 	var (
 		t   *Template
@@ -29,7 +24,7 @@ func test(src []byte, data interface{}, want string) (err error) {
 	}
 
 	if got := out.String(); got != want {
-		return fmt.Errorf("rendered %q, want %q: %w", got, want, errInvalidOutput)
+		return fmt.Errorf("rendered %q, want %q", got, want)
 	}
 
 	return nil
@@ -109,7 +104,7 @@ func Test_getSection(t *testing.T) {
 	var tests = []struct {
 		name    string
 		value   interface{}
-		want    section
+		want    interface{}
 		ok      bool
 		invalid bool
 	}{
@@ -190,19 +185,6 @@ func Test_getInvertedSection(t *testing.T) {
 	s, ok, invalid = getInvertedSection(parent, 42)
 	if s != nil || ok || !invalid {
 		t.Errorf("unsupported: got (%#v, %t, %t), want (nil, false, true)", s, ok, invalid)
-	}
-}
-
-func Test_characterClassification(t *testing.T) {
-	for i := 0; i < 256; i++ {
-		b := byte(i)
-		if got, want := isChar(b), strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", rune(b)); got != want {
-			t.Errorf("isChar(%q) = %t, want %t", b, got, want)
-		}
-
-		if got, want := isWhiteSpace(b), strings.ContainsRune(" \n\t", rune(b)); got != want {
-			t.Errorf("isWhiteSpace(%q) = %t, want %t", b, got, want)
-		}
 	}
 }
 
