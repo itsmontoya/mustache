@@ -41,7 +41,7 @@ func Test_Template_RenderErrors(t *testing.T) {
 func Test_mapMarshalMustacheErrors(t *testing.T) {
 	var providers = []Aficionado{StringMap{}, BytesMap{}, InterfaceMap{}}
 	for _, a := range providers {
-		r := Renderer{get: func(string) interface{} { return nil }}
+		r := Renderer{forEachSet: true}
 		if err := a.MarshalMustache(&r); !errors.Is(err, ErrForEachSet) {
 			t.Errorf("%T.MarshalMustache = %v, want ErrForEachSet", a, err)
 		}

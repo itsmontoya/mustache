@@ -1,4 +1,4 @@
-// Package buffer provides reusable buffers for parsing and rendering.
+// Package buffer provides reusable rendering buffers.
 package buffer
 
 import (

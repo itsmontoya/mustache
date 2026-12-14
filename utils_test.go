@@ -3,7 +3,9 @@ package mustache
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -54,6 +56,10 @@ func Test_getValueBytes(t *testing.T) {
 		{name: "uint", value: uint(0), want: "0", ok: true},
 		{name: "float64", value: float64(-123.125), want: "-123.125", ok: true},
 		{name: "float32", value: float32(1.25), want: "1.25", ok: true},
+		{name: "large float", value: math.MaxFloat64, want: strconv.FormatFloat(math.MaxFloat64, 'f', -1, 64), ok: true},
+		{name: "small float", value: math.SmallestNonzeroFloat64, want: strconv.FormatFloat(math.SmallestNonzeroFloat64, 'f', -1, 64), ok: true},
+		{name: "infinity", value: math.Inf(1), want: "+Inf", ok: true},
+		{name: "nan", value: math.NaN(), want: "NaN", ok: true},
 		{name: "true", value: true, want: "true", ok: true},
 		{name: "false", value: false, want: "false", ok: true},
 		{name: "nil"},
@@ -62,9 +68,17 @@ func Test_getValueBytes(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b, ok, invalid := getValueBytes(tt.value)
+			var buf bytes.Buffer
+			buf.Grow(32)
+			buf.WriteString("prefix:")
+			b, ok, invalid := getValueBytes(tt.value, buf.AvailableBuffer())
 			if string(b) != tt.want || ok != tt.ok || invalid != tt.invalid {
 				t.Errorf("getValueBytes(%#v) = (%q, %t, %t), want (%q, %t, %t)", tt.value, b, ok, invalid, tt.want, tt.ok, tt.invalid)
+			}
+
+			buf.Write(b)
+			if got, want := buf.String(), "prefix:"+tt.want; got != want {
+				t.Errorf("buffer = %q, want %q", got, want)
 			}
 		})
 	}
@@ -242,6 +256,12 @@ func Test_writeEscaped(t *testing.T) {
 			writeEscaped(&buf, in)
 			if got, want := buf.String(), "prefix:"+tt.want; got != want {
 				t.Errorf("writeEscaped = %q, want %q", got, want)
+			}
+
+			buf.Reset()
+			writeEscaped(&buf, tt.in)
+			if got := buf.String(); got != tt.want {
+				t.Errorf("writeEscaped string = %q, want %q", got, tt.want)
 			}
 
 			if string(in) != tt.in {

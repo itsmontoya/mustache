@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -40,6 +41,26 @@ func TestParse(t *testing.T) {
 				t.Errorf("Parse(%q) = %#v, want tokens %#v", tt.source, tmpl, tt.tokens)
 			}
 		})
+	}
+}
+
+func TestParseKeys(t *testing.T) {
+	long := strings.Repeat("key", 128)
+	source := "{{ first \t}}{{{" + long + "\n}}}{{ third.name }}"
+	tmpl, err := Parse([]byte(source), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var keys []string
+	for _, token := range tmpl.Tokens {
+		if v, ok := token.(Value); ok {
+			keys = append(keys, v.Key)
+		}
+	}
+
+	if want := []string{"first", long, "third.name"}; !reflect.DeepEqual(keys, want) {
+		t.Errorf("keys = %q, want %q", keys, want)
 	}
 }
 

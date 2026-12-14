@@ -55,6 +55,29 @@ func Test_Renderer_ForEach(t *testing.T) {
 	}
 }
 
+func Test_Renderer_ForEachReentrant(t *testing.T) {
+	tmpl, err := Parse([]byte("{{name}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	r := newRenderer(tmpl, StringMap{})
+	defer tmpl.bp.Put(r.buf)
+	if err = r.ForEach(func(key string) (v interface{}) {
+		if nestedErr := r.ForEach(nil); nestedErr != ErrForEachSet {
+			t.Errorf("nested ForEach = %v, want ErrForEachSet", nestedErr)
+		}
+
+		return "Gopher"
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := r.buf.String(); got != "Gopher" {
+		t.Errorf("rendered %q, want Gopher", got)
+	}
+}
+
 func Test_Renderer_render(t *testing.T) {
 	var tests = []struct {
 		name string
@@ -82,7 +105,7 @@ func Test_Renderer_render(t *testing.T) {
 			r := newRenderer(tmpl, nil)
 			defer tmpl.bp.Put(r.buf)
 			r.as = tt.as
-			if err = r.render(); !errors.Is(err, tt.err) {
+			if err = r.render(nil); !errors.Is(err, tt.err) {
 				t.Errorf("render error = %v, want %v", err, tt.err)
 			}
 

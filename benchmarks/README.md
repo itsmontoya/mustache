@@ -30,3 +30,10 @@ The [stdlib comparison](STDLIB.md) records rendering measurements after replacin
 The original [baseline](BASELINE.md) and [stdlib comparison](STDLIB.md) were measured before the encoder API. Their raw results and harness revisions remain unchanged; current runs use the encoder.
 
 The [encoder comparison](ENCODER.md) records the writer-based API at its pinned revision alongside the historical callback baselines and a repeated hoisie control. Current runs use `NewEncoder(writer)` and `Encode(template, data)`; the stored measurements remain unchanged.
+
+The [allocation optimization pass](OPTIMIZATIONS.md) records before/after measurements for scalar rendering, provider callbacks, and parser key storage. The root module also provides `BenchmarkEncoder`, which reuses an encoder with `io.Discard` to measure rendering without allocating an owned output string:
+
+```sh
+cd ..
+GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoder$' -benchmem -benchtime=200ms -count=5 -cpu=1 .
+```

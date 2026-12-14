@@ -1,15 +1,6 @@
 package syntax
 
-import (
-	"bytes"
-	"path/filepath"
-
-	"github.com/itsmontoya/mustache/internal/buffer"
-)
-
-const keyBufferSize = 32
-
-var bp = buffer.NewPool(keyBufferSize)
+import "path/filepath"
 
 const (
 	charLCurly      = '{'
@@ -54,14 +45,13 @@ const (
 
 func newParser(source []byte, baseDir string) (out *parser) {
 	out = new(parser)
-	out.key = bp.Get()
 	out.source = source
 	out.baseDir = baseDir
 	return out
 }
 
 type parser struct {
-	key      *bytes.Buffer
+	key      string
 	source   []byte
 	state    uint8
 	index    int
@@ -75,7 +65,6 @@ type parser struct {
 
 // parse keeps state dispatch in the scan loop to avoid a call per source byte.
 func (p *parser) parse() (err error) {
-	defer bp.Put(p.key)
 	for ; p.index < len(p.source); p.index++ {
 		v := p.source[p.index]
 		switch p.state {
@@ -200,10 +189,10 @@ func (p *parser) consumeValueOpen(b byte) {
 	case isChar(b):
 	case b == charPeriod:
 	case isWhiteSpace(b):
-		p.key.Write(p.source[p.keyStart:p.index])
+		p.key = string(p.source[p.keyStart:p.index])
 		p.state = stateValueEnd
 	case b == charRCurly:
-		p.key.Write(p.source[p.keyStart:p.index])
+		p.key = string(p.source[p.keyStart:p.index])
 		p.state = stateValueClosing
 	default:
 		p.state = stateError
@@ -227,7 +216,7 @@ func (p *parser) consumeValueClosing(b byte, escape bool) {
 	}
 
 	p.tokens = append(p.tokens, Value{
-		Key:    p.key.String(),
+		Key:    p.key,
 		Escape: escape,
 	})
 
@@ -250,10 +239,10 @@ func (p *parser) consumeUnescapedValueOpen(b byte) {
 	case isChar(b):
 	case b == charPeriod:
 	case isWhiteSpace(b):
-		p.key.Write(p.source[p.keyStart:p.index])
+		p.key = string(p.source[p.keyStart:p.index])
 		p.state = stateUnescapedValueEnd
 	case b == charRCurly:
-		p.key.Write(p.source[p.keyStart:p.index])
+		p.key = string(p.source[p.keyStart:p.index])
 		p.state = stateUnescapedValueClosingA
 	default:
 		p.state = stateError
@@ -295,10 +284,10 @@ func (p *parser) consumeSectionOpen(b byte) {
 	case isChar(b):
 	case b == charPeriod:
 	case isWhiteSpace(b):
-		p.key.Write(p.source[p.keyStart:p.index])
+		p.key = string(p.source[p.keyStart:p.index])
 		p.state = stateSectionEnd
 	case b == charRCurly:
-		p.key.Write(p.source[p.keyStart:p.index])
+		p.key = string(p.source[p.keyStart:p.index])
 		p.state = stateSectionClosing
 	default:
 		p.state = stateError
@@ -336,9 +325,9 @@ func (p *parser) consumeSectionClosing(b byte) {
 
 	switch p.inverted {
 	case true:
-		p.tokens = append(p.tokens, InvertedSection{Key: p.key.String(), Template: &child})
+		p.tokens = append(p.tokens, InvertedSection{Key: p.key, Template: &child})
 	default:
-		p.tokens = append(p.tokens, Section{Key: p.key.String(), Template: &child})
+		p.tokens = append(p.tokens, Section{Key: p.key, Template: &child})
 	}
 
 	p.index += end
@@ -360,10 +349,10 @@ func (p *parser) consumePartialOpen(b byte) {
 	switch {
 	case isChar(b), b == charPeriod, b == charFSlash:
 	case isWhiteSpace(b):
-		p.key.Write(p.source[p.keyStart:p.index])
+		p.key = string(p.source[p.keyStart:p.index])
 		p.state = statePartialEnd
 	case b == charRCurly:
-		p.key.Write(p.source[p.keyStart:p.index])
+		p.key = string(p.source[p.keyStart:p.index])
 		p.state = statePartialClosing
 	default:
 		p.state = stateError
@@ -387,7 +376,7 @@ func (p *parser) consumePartialClosing(b byte) {
 	}
 
 	var source []byte
-	name := filepath.Join(p.baseDir, p.key.String())
+	name := filepath.Join(p.baseDir, p.key)
 	if source, p.err = loadPartial(name); p.err != nil {
 		p.state = stateError
 		return
@@ -404,7 +393,7 @@ func (p *parser) consumePartialClosing(b byte) {
 }
 
 func (p *parser) closeContainer() {
-	p.key.Reset()
+	p.key = ""
 	p.start = -1
 	p.keyStart = -1
 	p.state = stateRootStart
