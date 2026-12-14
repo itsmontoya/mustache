@@ -49,7 +49,13 @@ func (v Value) Indirect() (out Value, ok bool) {
 			return Value{}, true
 		}
 
-		v = v.cache.makeValue(v.v.Elem())
+		switch v.Kind() {
+		case reflect.Pointer:
+			v.desc = v.desc.element(v.v.Type(), v.cache)
+			v.v = v.v.Elem()
+		default:
+			v = v.cache.makeValue(v.v.Elem())
+		}
 		if advance {
 			slow = slow.Elem()
 		}
@@ -74,8 +80,8 @@ func (v Value) Lookup(key string) (out Value) {
 		return out
 	}
 
-	if found, matched := v.desc.lookup(v.v, key); matched {
-		return v.cache.makeValue(found)
+	if found, matched := v.desc.lookup(v.v, key, v.cache); matched {
+		return found
 	}
 
 	if first, rest, found := strings.Cut(key, "."); found {
@@ -92,7 +98,10 @@ func (v Value) Len() (out int) {
 
 // Index describes one array or slice element without building an adapter slice.
 func (v Value) Index(i int) (out Value) {
-	return v.cache.makeValue(v.v.Index(i))
+	out.cache = v.cache
+	out.v = v.v.Index(i)
+	out.desc = v.desc.element(v.v.Type(), v.cache)
+	return out
 }
 
 // Empty reports section truthiness and whether the kind is supported.

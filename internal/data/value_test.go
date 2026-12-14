@@ -88,6 +88,29 @@ func Test_Value_LookupMapChanges(t *testing.T) {
 	}
 }
 
+func Test_Value_LookupInterfaceChanges(t *testing.T) {
+	c := NewCache(reflect.TypeFor[fmt.Stringer]())
+	root := struct{ Item interface{} }{}
+	v := c.MakeValue(&root)
+	var tests = []struct {
+		item interface{}
+		want interface{}
+	}{
+		{item: struct{ Name string }{"first"}, want: "first"},
+		{item: &struct{ Name string }{"second"}, want: "second"},
+		{item: map[string]interface{}{"Name": 42}, want: 42},
+		{item: (*struct{ Name string })(nil)},
+		{},
+	}
+
+	for _, tt := range tests {
+		root.Item = tt.item
+		if got := v.Lookup("Item.Name").Interface(); got != tt.want {
+			t.Errorf("lookup through %T = %v, want %v", tt.item, got, tt.want)
+		}
+	}
+}
+
 func Test_Value_Empty(t *testing.T) {
 	c := NewCache(reflect.TypeFor[fmt.Stringer]())
 	var tests = []struct {

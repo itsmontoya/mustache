@@ -18,6 +18,11 @@ func Test_Cache_MakeValue(t *testing.T) {
 					t.Fatalf("lookup = %q, %t; want %q", got, ok, value.Name)
 				}
 
+				items := c.MakeValue([]*struct{ Name string }{&value})
+				if got, ok := items.Index(0).Lookup("Name").String(); !ok || got != value.Name {
+					t.Fatalf("list lookup = %q, %t; want %q", got, ok, value.Name)
+				}
+
 				m := map[string]string{"Name": value.Name}
 				if got, ok := c.MakeValue(m).Lookup("Name").String(); !ok || got != value.Name {
 					t.Fatalf("map lookup = %q, %t; want %q", got, ok, value.Name)

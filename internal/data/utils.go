@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-func makeFields(t reflect.Type) (out map[string][]int) {
-	out = make(map[string][]int)
+func makeFields(t reflect.Type) (out map[string]*field) {
+	out = make(map[string]*field)
 	for _, f := range reflect.VisibleFields(t) {
 		if !f.IsExported() || !isVisible(t, f.Index) {
 			continue
@@ -26,7 +26,7 @@ func makeFields(t reflect.Type) (out map[string][]int) {
 			continue
 		}
 
-		out[name] = f.Index
+		out[name] = newField(f.Index)
 	}
 
 	return out

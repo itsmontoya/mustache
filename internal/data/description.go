@@ -3,6 +3,7 @@ package data
 import (
 	"reflect"
 	"sync"
+	"sync/atomic"
 )
 
 func newDescription(t, provider reflect.Type) (out *description) {
@@ -19,33 +20,33 @@ func newDescription(t, provider reflect.Type) (out *description) {
 type description struct {
 	kind     reflect.Kind
 	provider bool
-	fields   map[string][]int
+	fields   map[string]*field
 	keys     sync.Map
+	elem     atomic.Pointer[description]
 }
 
-func (d *description) lookup(v reflect.Value, key string) (out reflect.Value, found bool) {
+func (d *description) lookup(v reflect.Value, key string, cache *Cache) (out Value, found bool) {
 	switch d.kind {
 	case reflect.Struct:
-		for _, i := range d.fields[key] {
-			if v.Kind() == reflect.Pointer {
-				if v.IsNil() {
-					return out, false
-				}
-
-				v = v.Elem()
-			}
-
-			v = v.Field(i)
-		}
-
-		if len(d.fields[key]) > 0 && v.CanInterface() {
-			return v, true
+		if f := d.fields[key]; f != nil {
+			return f.lookup(v, cache)
 		}
 	case reflect.Map:
-		return d.lookupMap(v, key)
+		if value, ok := d.lookupMap(v, key); ok {
+			return cache.makeValue(value), true
+		}
 	}
 
 	return out, false
+}
+
+func (d *description) element(t reflect.Type, cache *Cache) (out *description) {
+	if out = d.elem.Load(); out == nil {
+		out = cache.describe(t.Elem())
+		d.elem.CompareAndSwap(nil, out)
+	}
+
+	return out
 }
 
 func (d *description) lookupMap(v reflect.Value, key string) (out reflect.Value, found bool) {
