@@ -255,6 +255,27 @@ func Test_Encoder_EncodeScalarReuse(t *testing.T) {
 	}
 }
 
+func Test_Encoder_EncodeLargeBufferReuse(t *testing.T) {
+	tmpl, err := Parse([]byte("[{{value}}]"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	enc := NewEncoder(&out)
+	for _, size := range []int{1, 128 * 1024, 1, 128 * 1024, 1} {
+		value := strings.Repeat("x", size)
+		out.Reset()
+		if err = enc.Encode(tmpl, InterfaceMap{"value": value}); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, want := out.String(), "["+value+"]"; got != want {
+			t.Errorf("output with %d bytes was corrupted", size)
+		}
+	}
+}
+
 func Test_Encoder_Encode(t *testing.T) {
 	var tests = []struct {
 		name string
