@@ -10,9 +10,66 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"unsafe"
 )
+
+func Test_Encoder_EncodeData(t *testing.T) {
+	providerErr := errors.New("provider failed")
+	var tests = []struct {
+		name string
+		src  string
+		data interface{}
+		want string
+		err  error
+	}{
+		{name: "nil", src: "literal{{missing}}", want: "literal"},
+		{name: "string map", src: "{{name}}", data: map[string]string{"name": "Panda"}, want: "Panda"},
+		{name: "byte map", src: "{{name}}", data: map[string][]byte{"name": []byte("Panda")}, want: "Panda"},
+		{name: "interface map", src: "{{name}}", data: map[string]interface{}{"name": "Panda"}, want: "Panda"},
+		{name: "custom value", src: "{{.}}/{{missing}}", data: Value{42}, want: "42/"},
+		{name: "value error", src: "before{{.}}after", data: Value{struct{}{}}, err: ErrUnsupportedType},
+		{name: "provider error", src: "literal", data: failingMarshaler{err: providerErr}, err: providerErr},
+		{name: "unsupported root", src: "literal", data: make(chan int), err: ErrUnsupportedType},
+		{name: "nil list element", src: "literal", data: []interface{}{nil}, want: "literal"},
+		{name: "scalar list element", src: "{{#.}}{{.}}{{/.}}", data: []interface{}{42}, want: "42"},
+		{name: "unsupported list element", src: "before{{#.}}{{.}}{{/.}}", data: []interface{}{make(chan int)}, err: ErrUnsupportedType},
+		{name: "true root", src: "literal", data: true, want: "literal"},
+		{name: "false root", src: "literal", data: false, want: "literal"},
+		{name: "list root", src: "{{#.}}{{name}},{{/.}}", data: []interface{}{map[string]string{"name": "a"}, map[string]string{"name": "b"}}, want: "a,b,"},
+		{name: "string slice", src: "{{#.}}{{.}},{{/.}}", data: []string{"a", "b"}, want: "a,b,"},
+		{name: "bytes", src: "{{#.}}{{.}},{{/.}}", data: []byte{1, 2}, want: "1,2,"},
+		{name: "int64 slice", src: "{{#.}}{{.}},{{/.}}", data: []int64{-1, 2}, want: "-1,2,"},
+		{name: "int32 slice", src: "{{#.}}{{.}},{{/.}}", data: []int32{-1, 2}, want: "-1,2,"},
+		{name: "int slice", src: "{{#.}}{{.}},{{/.}}", data: []int{-1, 2}, want: "-1,2,"},
+		{name: "float64 slice", src: "{{#.}}{{.}},{{/.}}", data: []float64{-1.5, 2.5}, want: "-1.5,2.5,"},
+		{name: "float32 slice", src: "{{#.}}{{.}},{{/.}}", data: []float32{-1.5, 2.5}, want: "-1.5,2.5,"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl, err := Parse([]byte(tt.src), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			w := outputWriter{limit: -1, data: []byte("existing output:")}
+			if err = NewEncoder(&w).Encode(tmpl, tt.data); !errors.Is(err, tt.err) {
+				t.Errorf("Encode error = %v, want %v", err, tt.err)
+			}
+
+			var wantCalls int
+			if tt.err == nil {
+				wantCalls = 1
+			}
+
+			if got, want := string(w.data), "existing output:"+tt.want; got != want || w.calls != wantCalls {
+				t.Errorf("encoded (%q, %d writes), want (%q, %d writes)", got, w.calls, want, wantCalls)
+			}
+		})
+	}
+}
 
 func Test_Encoder_EncodeReflected(t *testing.T) {
 	type text string
@@ -686,4 +743,35 @@ func BenchmarkEncoderParallel(b *testing.B) {
 			})
 		})
 	}
+}
+
+func Test_Encoder_EncodeProviderConcurrent(t *testing.T) {
+	tmpl, err := Parse([]byte("{{name}}:{{#items}}{{.}},{{/items}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var out bytes.Buffer
+			enc := NewEncoder(&out)
+			for j := 0; j < 20; j++ {
+				out.Reset()
+				if encodeErr := enc.Encode(tmpl, InterfaceMap{"name": "Panda", "items": []int{1, 2}}); encodeErr != nil {
+					t.Error(encodeErr)
+					return
+				}
+
+				if got := out.String(); got != "Panda:1,2," {
+					t.Errorf("encoded %q, want Panda:1,2,", got)
+					return
+				}
+			}
+		}()
+	}
+
+	wg.Wait()
 }

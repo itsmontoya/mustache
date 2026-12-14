@@ -1,6 +1,7 @@
 package mustache
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -63,12 +64,12 @@ func TestParsePartial(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			var got string
-			if err = tmpl.Render(StringMap{"name": "Panda"}, func(b []byte) { got = string(b) }); err != nil {
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, StringMap{"name": "Panda"}); err != nil {
 				t.Fatal(err)
 			}
 
-			if want := "before Hi Panda after"; got != want {
+			if got, want := out.String(), "before Hi Panda after"; got != want {
 				t.Errorf("rendered %q, want %q", got, want)
 			}
 		})
@@ -112,12 +113,12 @@ func TestParseRepeatedPartials(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		var got string
-		if err = tmpl.Render(InterfaceMap{"show": true, "name": "Go"}, func(b []byte) { got = string(b) }); err != nil {
+		var out bytes.Buffer
+		if err = NewEncoder(&out).Encode(tmpl, InterfaceMap{"show": true, "name": "Go"}); err != nil {
 			t.Fatal(err)
 		}
 
-		if want := strings.Repeat(word+" Go;", 3); got != want {
+		if got, want := out.String(), strings.Repeat(word+" Go;", 3); got != want {
 			t.Errorf("rendered %q, want %q", got, want)
 		}
 	}
