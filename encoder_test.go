@@ -52,6 +52,7 @@ func Test_Encoder_EncodeErrors(t *testing.T) {
 	}{
 		{name: "unsupported root", src: "before", data: 42, err: ErrUnsupportedType},
 		{name: "nil list item", src: "before", data: []interface{}{nil}, err: ErrUnsupportedType},
+		{name: "nil provider", src: "before{{#.}}item{{/.}}after", data: []Aficionado{nil}, err: ErrUnsupportedType},
 		{name: "map value", src: "before{{value}}after", data: InterfaceMap{"value": struct{}{}}, err: ErrUnsupportedType},
 		{name: "root list section", src: "before{{#items}}bad{{/items}}", data: []Aficionado{}, err: ErrUnsupportedType},
 		{name: "nil root section", src: "before{{#items}}bad{{/items}}", err: ErrUnsupportedType},

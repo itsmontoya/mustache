@@ -30,6 +30,10 @@ func Render(_, _, _ interface{}) (err error) {
 }
 
 func render(t *syntax.Template, a Aficionado, buf *bytes.Buffer) (err error) {
+	if a == nil {
+		return ErrUnsupportedType
+	}
+
 	r := rp.Get()
 	defer rp.Put(r)
 	r.t = t
