@@ -23,6 +23,8 @@ type Renderer struct {
 	a     Marshaler
 	value data.Value
 	cache *data.Cache
+	// scalarMap keeps typed adapters off the interface-valued scalar lookup path.
+	scalarMap interface{}
 
 	buf        *bytes.Buffer
 	forEachSet bool
@@ -51,9 +53,36 @@ func (r *Renderer) render(get func(string) interface{}) (err error) {
 	return nil
 }
 
+func (r *Renderer) renderValue(v data.Value) (err error) {
+	var ok bool
+	if v, ok = v.Indirect(); !ok {
+		return ErrUnsupportedType
+	}
+
+	if v.Provider() {
+		return renderProvider(r.t, v, r.buf, r.cache)
+	}
+
+	if _, ok = v.Empty(); !ok {
+		return ErrUnsupportedType
+	}
+
+	r.value = v
+	return r.render(nil)
+}
+
 func (r *Renderer) processValue(tkn syntax.Value, get func(string) interface{}) (err error) {
 	if get == nil {
 		return r.writeReflected(tkn, r.value.Lookup(tkn.Key))
+	}
+
+	switch m := r.scalarMap.(type) {
+	case StringMap:
+		r.writeString(m[tkn.Key], tkn.Escape)
+		return nil
+	case BytesMap:
+		r.writeBytes(m[tkn.Key], tkn.Escape)
+		return nil
 	}
 
 	v := get(tkn.Key)
@@ -161,16 +190,25 @@ func (r *Renderer) processSection(tkn syntax.Section, get func(string) interface
 	case reflect.Bool:
 		return r.renderContext(tkn.Template)
 	case reflect.Array, reflect.Slice:
-		for i := 0; i < v.Len(); i++ {
-			if err = renderReflected(tkn.Template, v.Index(i), r.buf, r.cache); err != nil {
-				return err
-			}
-		}
-
-		return nil
+		return r.renderList(tkn.Template, v)
 	default:
 		return renderReflected(tkn.Template, v, r.buf, r.cache)
 	}
+}
+
+func (r *Renderer) renderList(t *syntax.Template, v data.Value) (err error) {
+	child := rp.Get()
+	defer rp.Put(child)
+	child.t = t
+	child.buf = r.buf
+	child.cache = r.cache
+	for i := 0; i < v.Len(); i++ {
+		if err = child.renderValue(v.Index(i)); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func (r *Renderer) processInvertedSection(tkn syntax.InvertedSection, get func(string) interface{}) (err error) {
@@ -210,11 +248,16 @@ func (r *Renderer) renderContext(t *syntax.Template) (err error) {
 
 // ForEach renders the template using fn to resolve each requested key.
 func (r *Renderer) ForEach(fn func(string) interface{}) (err error) {
+	return r.forEach(fn, nil)
+}
+
+func (r *Renderer) forEach(fn func(string) interface{}, scalarMap interface{}) (err error) {
 	if r.forEachSet {
 		return ErrForEachSet
 	}
 
 	r.forEachSet = fn != nil
+	r.scalarMap = scalarMap
 	// Keep provider callbacks on the stack instead of retaining them in the pool.
 	return r.render(fn)
 }

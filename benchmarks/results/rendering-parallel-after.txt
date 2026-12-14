@@ -1,0 +1,50 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/mustache
+cpu: Apple M3
+BenchmarkEncoderParallel/Provider           	  824764	       285.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider           	  846013	       283.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider           	  848456	       286.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider           	  845913	       285.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider           	  848006	       282.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-4         	 3253808	        73.62 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-4         	 3256508	        73.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-4         	 3182305	        75.03 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-4         	 3141253	        75.38 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-4         	 3260907	        75.26 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-8         	 4392181	        55.74 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-8         	 3181323	        68.10 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-8         	 4579107	        54.63 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-8         	 3506791	        69.01 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Provider-8         	 4184844	        58.17 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct             	  422250	       568.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct             	  424788	       565.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct             	  422154	       568.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct             	  413854	       571.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct             	  419524	       567.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-4           	 1629855	       149.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-4           	 1607301	       148.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-4           	 1597567	       147.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-4           	 1552324	       157.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-4           	 1557396	       152.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-8           	 1985686	       118.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-8           	 1966302	       116.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-8           	 1963219	       116.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-8           	 1894310	       125.8 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/Struct-8           	 2063511	       121.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap             	  326300	       695.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap             	  336896	       694.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap             	  343621	       696.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap             	  346910	       694.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap             	  338782	       696.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-4           	 1000000	       232.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-4           	 1264303	       182.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-4           	 1251910	       233.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-4           	 1291944	       193.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-4           	 1000000	       206.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-8           	 1433691	       160.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-8           	 1320680	       236.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-8           	 1567906	       149.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-8           	 1600626	       155.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderParallel/RawMap-8           	 1489957	       158.3 ns/op	       0 B/op	       0 allocs/op
+PASS

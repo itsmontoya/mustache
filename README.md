@@ -68,6 +68,8 @@ Output:
 
 Reuse an encoder for sequential calls with the same or different parsed templates; output appends to its writer, so reset a buffer yourself when starting a new result. A nil writer or a nil template passed to `Encode` is reported as an error. Separate encoders may share a parsed template concurrently when its source and shared data stay unchanged and their writers are independently synchronized.
 
+Rendering buffers are reused up to 64 KiB of capacity. Larger results render normally, but their buffers are discarded after use to bound retained memory. Repeated large renders therefore allocate new buffers.
+
 ## Template syntax
 
 | Syntax | Behavior |
@@ -131,7 +133,7 @@ if err = enc.Encode(tmpl, mustache.StringMap{"name": "Gopher"}); err != nil {
 fmt.Println(out.String()) // User: <b>Gopher</b>
 ```
 
-Partial paths may contain letters, digits, underscores, periods, and forward slashes, such as `parts/card.mustache`. They are joined to the base directory passed to `Parse`. Nested partials use that same base directory. Files are read during parsing; parse again to pick up file changes. Partial syntax and file failures match `ErrInvalidSyntax` through `errors.Is`. File failures also wrap their underlying cause, such as `os.ErrNotExist`. Read and close errors retain the partial path and both causes when they fail together.
+Partial paths may contain letters, digits, underscores, periods, and forward slashes, such as `parts/card.mustache`. They are joined to the base directory passed to `Parse`. Nested partials use that same base directory. Files are read during parsing, and repeated references to the same resolved path share one snapshot within a `Parse` call. Parse again to pick up file changes. Recursive partial inclusion returns an error. Partial syntax and file failures match `ErrInvalidSyntax` through `errors.Is`. File failures also wrap their underlying cause, such as `os.ErrNotExist`. Read and close errors retain the partial path and both causes when they fail together.
 
 ## Supported data
 
@@ -202,7 +204,7 @@ The pointer root, tagged struct fields, and typed list all use reflection. If a 
 
 Metadata is built lazily for the types and keys encountered during rendering. The cache belongs to the parsed template, is shared with sections and partials, and supports concurrent use by separate encoders. Reusing a template avoids rebuilding metadata; each render still reads the current data, so sequential changes to field or map values are visible. Cache entries retain types and lookup keys until the template is collected, never rendered data instances. Callers must synchronize concurrent data mutations.
 
-Reflection uses standard Go APIs without unsafe access. Struct fields and typed list elements are read directly without building provider slices. Successful reflected map lookups allocate through `reflect.Value.MapIndex`, even after metadata is warm. For frequent map rendering, explicitly converting a map to `StringMap`, `BytesMap`, or `InterfaceMap` selects the direct provider path; raw maps nested inside those providers still use reflection. See the measurements below for the distinction between warmed rendering and parsing plus first use.
+Reflection uses standard Go APIs without unsafe access. Struct fields and typed list elements reuse cached descriptions without building provider slices. Common `map[string]interface{}`, `map[string]string`, and `map[string][]byte` inputs use direct key lookups, including inside sections and lists. Interface-valued map lookups avoid copying values through reflection; raw string and byte maps still box selected values. Other map types use `reflect.Value.MapIndex`, whose successful lookups allocate even after metadata is warm. `StringMap` and `BytesMap` render scalar values directly without changing their public `Get` behavior. See the [optimization measurements](benchmarks/RENDERING.md) for warmed rendering, parsing, and buffer-retention tradeoffs.
 
 ### Custom data providers
 
@@ -248,32 +250,34 @@ Rendering errors from built-in map providers, root lists, and list sections now 
 
 ## Benchmarks
 
-Measured on 2026-12-14 using an Apple M3, macOS 26.5.2, Go 1.27.3 (`darwin/arm64`), one Go CPU, and default GC/memory-limit settings. The local library and comparison harness are from `27e21c4`; `hoisie/mustache` is pinned to `6375acf62c69` (`v0.0.0-20160804235033-6375acf62c69`) in [benchmarks/go.mod](benchmarks/go.mod). Tables report medians of five 200 ms samples run sequentially without race or coverage instrumentation. Lower values are better; small timing differences do not establish statistical significance.
+Measured on 2026-12-14 using an Apple M3, macOS 26.5.2, Go 1.27.3 (`darwin/arm64`), one Go CPU, and default GC/memory-limit settings. The local production code is from `69e2cf8`; the comparison harness is unchanged, and `hoisie/mustache` is pinned to `6375acf62c69` (`v0.0.0-20160804235033-6375acf62c69`) in [benchmarks/go.mod](benchmarks/go.mod). Tables report medians of five 200 ms samples run sequentially without race or coverage instrumentation. Lower values are better; small timing differences do not establish statistical significance.
+
+The [optimization report](benchmarks/RENDERING.md) records before/after results for map lookup, reflection, list rendering, escaping, parsing, partials, buffer retention, and parallel rendering, including measured regressions and memory tradeoffs.
 
 ### Rendering compared with hoisie/mustache
 
-Both libraries render the same templates and raw maps/lists to owned strings after parsing and warm-up. Local rendering reuses an encoder with a `strings.Builder` reset per operation; hoisie returns a string. Construction and output checks are outside the render timer. These local map workloads use reflection, including maps inside lists; they do not substitute custom providers for the comparison.
+Both libraries render the same templates and raw maps/lists to owned strings after parsing and warm-up. Local rendering reuses an encoder with a `strings.Builder` reset per operation; hoisie returns a string. Construction and output checks are outside the render timer. Common interface-valued maps use direct local key lookups, including maps inside lists. No custom providers are substituted for the comparison.
 
 | Workload | Local ns/op | Hoisie ns/op | Local B/op | Hoisie B/op | Local allocs/op | Hoisie allocs/op |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Literal | 58.0 | 74.1 | 16 | 168 | 1 | 5 |
-| Value | 164.9 | 192.2 | 32 | 216 | 2 | 9 |
-| RepeatedValues | 1498.0 | 1825.0 | 368 | 1160 | 17 | 70 |
-| Escaped | 241.1 | 305.5 | 96 | 456 | 2 | 10 |
-| EscapeDense | 2596.0 | 3056.0 | 2064 | 6712 | 2 | 14 |
-| Unescaped | 152.0 | 161.5 | 32 | 200 | 2 | 7 |
-| Numbers | 441.3 | 463.4 | 64 | 312 | 4 | 17 |
-| MissingValue | 114.5 | 118.8 | 16 | 184 | 1 | 6 |
-| Section | 292.9 | 306.1 | 48 | 288 | 3 | 13 |
-| Inverted | 182.7 | 192.5 | 24 | 232 | 2 | 9 |
-| LargeTemplate | 11693.0 | 15343.0 | 5120 | 17432 | 129 | 523 |
-| List10 | 1699.0 | 1837.0 | 336 | 1896 | 12 | 62 |
-| List100 | 16312.0 | 16106.0 | 3152 | 17304 | 102 | 518 |
-| NestedSections | 626.9 | 618.0 | 80 | 496 | 5 | 23 |
+| Literal | 51.24 | 75.56 | 16 | 168 | 1 | 5 |
+| Value | 118.7 | 186.3 | 16 | 216 | 1 | 9 |
+| RepeatedValues | 810.3 | 1836 | 112 | 1160 | 1 | 70 |
+| Escaped | 205.2 | 302.5 | 80 | 456 | 1 | 10 |
+| EscapeDense | 1887 | 3011 | 2048 | 6712 | 1 | 14 |
+| Unescaped | 107.4 | 159.2 | 16 | 200 | 1 | 7 |
+| Numbers | 255.3 | 458.4 | 16 | 312 | 1 | 17 |
+| MissingValue | 103.6 | 115 | 16 | 184 | 1 | 6 |
+| Section | 201.9 | 304.2 | 16 | 288 | 1 | 13 |
+| Inverted | 130.4 | 180.6 | 8 | 232 | 1 | 9 |
+| LargeTemplate | 5843 | 14796 | 3072 | 17432 | 1 | 523 |
+| List10 | 1031 | 1823 | 160 | 1896 | 1 | 62 |
+| List100 | 9486 | 15810 | 1536 | 17304 | 1 | 518 |
+| NestedSections | 388.8 | 597.8 | 16 | 496 | 1 | 23 |
 
-Local rendering allocates less in these fixtures, but is slower for List100 and NestedSections in this run. Successful reflected map lookups still allocate per lookup. Escaping fixtures also have different output lengths: local rendering emits numeric entities for `<`, `>`, and `&`, while hoisie emits named entities. Both representations are checked explicitly before timing.
+Local rendering allocates less in these fixtures, with one allocation for owned output. Escaping fixtures have different output lengths: local rendering emits numeric entities for `<`, `>`, and `&`, while hoisie emits named entities. Both representations are checked explicitly before timing.
 
-The [raw comparison samples](benchmarks/results/readme-comparison.txt) include every fixture for parsing, rendering, and parsing plus rendering. Parsing uses resident source; combined operations include local encoder construction and an owned output string. These are single-threaded in-memory measurements, excluding file I/O and concurrent throughput, and do not demonstrate Mustache specification conformance or guarantee performance on other hosts. See the [benchmark methodology](benchmarks/README.md) for fixture details and historical results.
+The [raw comparison samples](benchmarks/results/rendering-comparison-after.txt) include every render fixture. Parsing uses resident source; combined benchmarks include local encoder construction and an owned output string. Those paths are covered by the benchmark smoke check, while the [optimization report](benchmarks/RENDERING.md) separately measures literal/nested parsing and partial file I/O. These results do not demonstrate Mustache specification conformance or guarantee performance on other hosts. See the [benchmark methodology](benchmarks/README.md) for fixture details and historical results.
 
 ### Reflection and provider costs
 
@@ -281,16 +285,16 @@ These local fixtures reuse preconstructed data and write to `io.Discard`, exclud
 
 | Workload | ns/op | B/op | allocs/op |
 | --- | ---: | ---: | ---: |
-| Struct | 156.8 | 0 | 0 |
-| StructPointer | 169.2 | 0 | 0 |
-| TypedList100 | 8279.0 | 0 | 0 |
-| ProviderList100 | 5324.0 | 0 | 0 |
-| RawMap | 237.5 | 32 | 2 |
-| Provider | 73.1 | 0 | 0 |
-| Array | 255.4 | 0 | 0 |
-| Cold parse + first render | 1107.0 | 2219 | 30 |
+| Struct | 125.6 | 0 | 0 |
+| StructPointer | 131.3 | 0 | 0 |
+| TypedList100 | 4743 | 0 | 0 |
+| ProviderList100 | 4218 | 0 | 0 |
+| RawMap | 143.1 | 0 | 0 |
+| Provider | 67.4 | 0 | 0 |
+| Array | 188 | 0 | 0 |
+| Cold parse + first render | 1095 | 2123 | 31 |
 
-Struct, StructPointer, RawMap, and Provider each render `{{Name}}/{{Count}}`; Provider uses `InterfaceMap`. TypedList100 and ProviderList100 each render one name per item, using a typed struct slice and a provider slice respectively. Warm zero-allocation results apply to these fixtures: buffer growth, pool misses, caller-side boxing, complex-number formatting, and map lookups can allocate. See the [raw reflection samples](benchmarks/results/readme-reflection.txt) and [reflection design and historical measurements](benchmarks/REFLECTION.md).
+Struct, StructPointer, RawMap, and Provider each render `{{Name}}/{{Count}}`; Provider uses `InterfaceMap`. TypedList100 and ProviderList100 each render one name per item, using a typed struct slice and a provider slice respectively. Warm zero-allocation results apply to these fixtures: buffer growth, pool misses, caller-side boxing, complex-number formatting, and other map types can allocate. See the [raw root samples](benchmarks/results/rendering-root-after.txt), [current optimization report](benchmarks/RENDERING.md), and [historical reflection measurements](benchmarks/REFLECTION.md).
 
 ### Reproducing the measurements
 
@@ -298,7 +302,7 @@ From the repository root:
 
 ```sh
 # Same raw map/list workloads for both libraries; includes output ownership.
-(cd benchmarks && GOMAXPROCS=1 go test -run '^$' -bench . -benchmem -benchtime=200ms -count=5 -cpu=1 ./...)
+(cd benchmarks && GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkRender$' -benchmem -benchtime=200ms -count=5 -cpu=1 ./...)
 
 # Local reflection/provider workloads writing to io.Discard.
 GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -benchtime=200ms -count=5 -cpu=1 .
@@ -315,7 +319,7 @@ go test ./...
 go vet ./...
 ```
 
-See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the remaining gaps behind the current 99.7% statement coverage. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
+See [TESTING.md](TESTING.md) for race checks, coverage measurement, and the current statement coverage and remaining gaps. The separate [benchmark suite](benchmarks/README.md) compares parsing and rendering with `hoisie/mustache` and records reproducible baseline measurements. Contributions should follow [AGENTS.md](AGENTS.md) and [STYLEGUIDE.md](STYLEGUIDE.md).
 
 The root package owns the public encoder, template, renderer, and data adapters. [internal/syntax](internal/syntax) owns parsing and partial loading; [internal/data](internal/data) owns cached reflection; [internal/buffer](internal/buffer) owns buffer reuse. Primary types keep their definitions and methods in one file, and each package's standalone helpers live in `utils.go`.
 

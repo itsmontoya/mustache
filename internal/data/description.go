@@ -3,6 +3,7 @@ package data
 import (
 	"reflect"
 	"sync"
+	"sync/atomic"
 )
 
 func newDescription(t, provider reflect.Type) (out *description) {
@@ -19,35 +20,58 @@ func newDescription(t, provider reflect.Type) (out *description) {
 type description struct {
 	kind     reflect.Kind
 	provider bool
-	fields   map[string][]int
+	fields   map[string]*field
 	keys     sync.Map
+	elem     atomic.Pointer[description]
 }
 
-func (d *description) lookup(v reflect.Value, key string) (out reflect.Value) {
+func (d *description) lookup(v reflect.Value, key string, cache *Cache) (out Value, found bool) {
 	switch d.kind {
 	case reflect.Struct:
-		for _, i := range d.fields[key] {
-			if v.Kind() == reflect.Pointer {
-				if v.IsNil() {
-					return out
-				}
-
-				v = v.Elem()
-			}
-
-			v = v.Field(i)
-		}
-
-		if len(d.fields[key]) > 0 && v.CanInterface() {
-			return v
+		if f := d.fields[key]; f != nil {
+			return f.lookup(v, cache)
 		}
 	case reflect.Map:
-		if k := d.mapKey(key, v.Type().Key()); k.IsValid() {
-			return v.MapIndex(k)
+		if value, ok := d.lookupMap(v, key); ok {
+			return cache.makeValue(value), true
 		}
 	}
 
+	return out, false
+}
+
+func (d *description) element(t reflect.Type, cache *Cache) (out *description) {
+	if out = d.elem.Load(); out == nil {
+		out = cache.describe(t.Elem())
+		d.elem.CompareAndSwap(nil, out)
+	}
+
 	return out
+}
+
+func (d *description) lookupMap(v reflect.Value, key string) (out reflect.Value, found bool) {
+	switch m := v.Interface().(type) {
+	case map[string]interface{}:
+		value, ok := m[key]
+		return reflect.ValueOf(value), ok
+	case map[string]string:
+		if value, ok := m[key]; ok {
+			return reflect.ValueOf(value), true
+		}
+		return out, false
+	case map[string][]byte:
+		if value, ok := m[key]; ok {
+			return reflect.ValueOf(value), true
+		}
+		return out, false
+	}
+
+	if k := d.mapKey(key, v.Type().Key()); k.IsValid() {
+		out = v.MapIndex(k)
+		return out, out.IsValid()
+	}
+
+	return out, false
 }
 
 func (d *description) mapKey(key string, t reflect.Type) (out reflect.Value) {

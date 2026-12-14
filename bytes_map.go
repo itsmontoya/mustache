@@ -5,7 +5,7 @@ type BytesMap map[string][]byte
 
 // MarshalMustache exposes map lookups to r.
 func (m BytesMap) MarshalMustache(r *Renderer) (err error) {
-	return r.ForEach(m.Get)
+	return r.forEach(m.Get, m)
 }
 
 // Get returns the value associated with key.

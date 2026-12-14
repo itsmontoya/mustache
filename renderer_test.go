@@ -78,6 +78,28 @@ func Test_Renderer_ForEachReentrant(t *testing.T) {
 	}
 }
 
+func Test_Renderer_mapAdapters(t *testing.T) {
+	var tests = []struct {
+		name string
+		data interface{}
+		want string
+	}{
+		{name: "strings", data: StringMap{"value": "<&"}, want: "&#60;&#38;/<&//[60][38]/empty"},
+		{name: "bytes", data: BytesMap{"value": []byte("<&")}, want: "&#60;&#38;/<&//[60][38]/empty"},
+		{name: "nil strings", data: StringMap(nil), want: "////empty"},
+		{name: "nil bytes", data: BytesMap(nil), want: "////empty"},
+	}
+
+	src := "{{value}}/{{{value}}}/{{missing}}/{{#value}}[{{.}}]{{/value}}/{{^missing}}empty{{/missing}}"
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := test([]byte(src), tt.data, tt.want); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func Test_Renderer_render(t *testing.T) {
 	var tests = []struct {
 		name string

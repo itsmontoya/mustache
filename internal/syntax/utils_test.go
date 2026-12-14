@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+func benchmarkParse(b *testing.B, source []byte, baseDir string) {
+	var err error
+	if parsedTemplate, err = Parse(source, baseDir); err != nil {
+		b.Fatal(err)
+	}
+
+	b.ReportAllocs()
+	b.SetBytes(int64(len(source)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if parsedTemplate, err = Parse(source, baseDir); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func Test_findSectionEnd(t *testing.T) {
 	var tests = []struct {
 		name   string

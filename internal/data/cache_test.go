@@ -7,6 +7,7 @@ import (
 )
 
 func Test_Cache_MakeValue(t *testing.T) {
+	type key string
 	c := NewCache(reflect.TypeFor[fmt.Stringer]())
 	for i := 0; i < 16; i++ {
 		t.Run("concurrent metadata", func(t *testing.T) {
@@ -18,7 +19,12 @@ func Test_Cache_MakeValue(t *testing.T) {
 					t.Fatalf("lookup = %q, %t; want %q", got, ok, value.Name)
 				}
 
-				m := map[string]string{"Name": value.Name}
+				items := c.MakeValue([]*struct{ Name string }{&value})
+				if got, ok := items.Index(0).Lookup("Name").String(); !ok || got != value.Name {
+					t.Fatalf("list lookup = %q, %t; want %q", got, ok, value.Name)
+				}
+
+				m := map[key]string{"Name": value.Name}
 				if got, ok := c.MakeValue(m).Lookup("Name").String(); !ok || got != value.Name {
 					t.Fatalf("map lookup = %q, %t; want %q", got, ok, value.Name)
 				}

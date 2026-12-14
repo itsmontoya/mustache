@@ -1,0 +1,20 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/mustache/internal/buffer
+cpu: Apple M3
+BenchmarkPool/1024         	11952993	        19.36 ns/op	52890.36 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/1024         	12341234	        19.15 ns/op	53466.08 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/1024         	12568543	        19.56 ns/op	52339.01 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/1024         	12310243	        19.06 ns/op	53738.71 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/1024         	12571587	        19.34 ns/op	52954.53 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/65536        	  299049	       773.4 ns/op	84736.76 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/65536        	  418303	       774.6 ns/op	84609.20 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/65536        	  321920	       734.7 ns/op	89199.48 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/65536        	  304641	       845.8 ns/op	77485.61 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/65536        	  294175	       718.2 ns/op	91252.25 MB/s	       0 B/op	       0 allocs/op
+BenchmarkPool/1048576      	    4796	     49473 ns/op	21195.06 MB/s	 1048733 B/op	       3 allocs/op
+BenchmarkPool/1048576      	    4734	     51103 ns/op	20518.86 MB/s	 1048733 B/op	       3 allocs/op
+BenchmarkPool/1048576      	    4782	     50515 ns/op	20757.62 MB/s	 1048733 B/op	       3 allocs/op
+BenchmarkPool/1048576      	    4657	     50890 ns/op	20604.87 MB/s	 1048733 B/op	       3 allocs/op
+BenchmarkPool/1048576      	    4761	     50829 ns/op	20629.68 MB/s	 1048733 B/op	       3 allocs/op
+PASS

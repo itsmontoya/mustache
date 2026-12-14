@@ -1,6 +1,9 @@
 package syntax
 
-import "path/filepath"
+import (
+	"bytes"
+	"path/filepath"
+)
 
 const (
 	charLCurly      = '{'
@@ -57,7 +60,11 @@ type parser struct {
 	index    int
 	start    int
 	keyStart int
+	tagStart int
+	offset   int
 	tokens   []Token
+	ends     map[int]sectionEnd
+	partials *partialCache
 	baseDir  string
 	inverted bool
 	err      error
@@ -121,7 +128,7 @@ func (p *parser) parse() (err error) {
 		return p.getError()
 	}
 
-	if p.start > -1 {
+	if p.start > -1 && p.start < len(p.source) {
 		p.tokens = append(p.tokens, Text{Start: p.start, End: len(p.source)})
 	}
 
@@ -142,7 +149,13 @@ func (p *parser) consumeRootStart(b byte) {
 	}
 
 	if b != charLCurly {
-		return
+		next := bytes.IndexByte(p.source[p.index+1:], charLCurly)
+		if next < 0 {
+			p.index = len(p.source)
+			return
+		}
+
+		p.index += next + 1
 	}
 
 	p.state = stateContainerStart
@@ -154,10 +167,13 @@ func (p *parser) consumeContainerStart(b byte) {
 		return
 	}
 
-	p.tokens = append(p.tokens, Text{
-		Start: p.start,
-		End:   p.index - 1,
-	})
+	p.tagStart = p.index - 1
+	if p.start < p.index-1 {
+		p.tokens = append(p.tokens, Text{
+			Start: p.start,
+			End:   p.index - 1,
+		})
+	}
 
 	p.state = stateContainerOpen
 }
@@ -311,14 +327,14 @@ func (p *parser) consumeSectionClosing(b byte) {
 	}
 
 	p.index++
-	start, end := findSectionEnd(p.source[p.index:])
+	start, end := p.sectionEnd()
 	if end == -1 {
 		p.state = stateError
 		return
 	}
 
 	var child Template
-	if child, p.err = Parse(p.source[p.index:p.index+start], p.baseDir); p.err != nil {
+	if child, p.err = p.parseChild(p.index, start); p.err != nil {
 		p.state = stateError
 		return
 	}
@@ -330,8 +346,39 @@ func (p *parser) consumeSectionClosing(b byte) {
 		p.tokens = append(p.tokens, Section{Key: p.key, Template: &child})
 	}
 
-	p.index += end
+	p.index = end
 	p.closeContainer()
+}
+
+func (p *parser) sectionEnd() (start, end int) {
+	if p.ends == nil {
+		p.ends = findSectionEnds(p.source)
+	}
+
+	if ending, found := p.ends[p.offset+p.tagStart]; found {
+		return ending.start - p.offset, ending.end - p.offset
+	}
+
+	// Keep the legacy scanner's treatment of unusual brace sequences.
+	start, end = findSectionEnd(p.source[p.index:])
+	if end == -1 {
+		return -1, -1
+	}
+
+	return p.index + start, p.index + end
+}
+
+func (p *parser) parseChild(start, end int) (out Template, err error) {
+	child := newParser(p.source[start:end], p.baseDir)
+	child.ends = p.ends
+	child.offset = p.offset + start
+	child.partials = p.partials
+	if err = child.parse(); err != nil {
+		return out, err
+	}
+
+	p.partials = child.partials
+	return makeTemplate(child.source, child.tokens), nil
 }
 
 func (p *parser) consumePartialStart(b byte) {
@@ -375,20 +422,18 @@ func (p *parser) consumePartialClosing(b byte) {
 		return
 	}
 
-	var source []byte
+	if p.partials == nil {
+		p.partials = newPartialCache()
+	}
+
+	var child *Template
 	name := filepath.Join(p.baseDir, p.key)
-	if source, p.err = loadPartial(name); p.err != nil {
+	if child, p.err = p.partials.load(name, p.baseDir); p.err != nil {
 		p.state = stateError
 		return
 	}
 
-	var child Template
-	if child, p.err = Parse(source, p.baseDir); p.err != nil {
-		p.state = stateError
-		return
-	}
-
-	p.tokens = append(p.tokens, Partial{Template: &child})
+	p.tokens = append(p.tokens, Partial{Template: child})
 	p.closeContainer()
 }
 

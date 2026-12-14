@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,8 @@ func TestParse(t *testing.T) {
 		{name: "inverted", src: "{{^hidden}}visible{{/hidden}}", want: "visible"},
 		{name: "inverted whitespace", src: "{{^ \thidden \t\n}}visible{{/hidden}}", want: "visible"},
 		{name: "nested sections", src: "{{#show}}a{{#show}}b{{/show}}{{^hidden}}c{{/hidden}}d{{/show}}", want: "abcd"},
+		{name: "mismatched legacy closing", src: "{{#show}}ok{{/other}}", want: "ok"},
+		{name: "nested closing whitespace", src: "{{#show}}a{{^hidden}}b{{ / other }}c{{ / show }}", want: "abc"},
 	}
 
 	data := InterfaceMap{"name": "Panda", "person.name": "Gopher", "html": "<b>hello</b>", "person.html": "<i>hi</i>", "show": true, "hidden": false}
@@ -92,6 +95,31 @@ func TestParsePartialErrors(t *testing.T) {
 				t.Errorf("Parse(%q) = (%v, %v), want (nil, ErrInvalidSyntax)", src, tmpl, err)
 			}
 		})
+	}
+}
+
+func TestParseRepeatedPartials(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, "card")
+	source := []byte("{{#show}}{{>card}}{{/show}}{{>card}}{{^hidden}}{{>card}}{{/hidden}}")
+	for _, word := range []string{"first", "second"} {
+		if err := os.WriteFile(name, []byte(word+" {{name}};"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		tmpl, err := Parse(source, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var got string
+		if err = tmpl.Render(InterfaceMap{"show": true, "name": "Go"}, func(b []byte) { got = string(b) }); err != nil {
+			t.Fatal(err)
+		}
+
+		if want := strings.Repeat(word+" Go;", 3); got != want {
+			t.Errorf("rendered %q, want %q", got, want)
+		}
 	}
 }
 

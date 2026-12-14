@@ -5,7 +5,7 @@ type StringMap map[string]string
 
 // MarshalMustache exposes map lookups to r.
 func (m StringMap) MarshalMustache(r *Renderer) (err error) {
-	return r.ForEach(m.Get)
+	return r.forEach(m.Get, m)
 }
 
 // Get returns the string associated with key as bytes.

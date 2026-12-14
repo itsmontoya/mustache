@@ -112,6 +112,20 @@ func Test_Encoder_EncodeReflectionErrors(t *testing.T) {
 	}
 }
 
+func Test_Encoder_EncodeMixedContexts(t *testing.T) {
+	items := []interface{}{
+		StringMap{"Name": "adapter"},
+		struct{ Name string }{"field"},
+		reflectionProvider{Name: "ignored"},
+		&struct{ Name string }{"pointer"},
+		map[string]interface{}{"Name": "map"},
+		nil,
+	}
+	if err := test([]byte("{{#.}}[{{Name}}]{{/.}}"), items, "[adapter][field][custom][pointer][map][]"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func Test_Encoder_EncodeCyclicSections(t *testing.T) {
 	var cycle interface{}
 	cycle = &cycle
@@ -252,6 +266,27 @@ func Test_Encoder_EncodeScalarReuse(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func Test_Encoder_EncodeLargeBufferReuse(t *testing.T) {
+	tmpl, err := Parse([]byte("[{{value}}]"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	enc := NewEncoder(&out)
+	for _, size := range []int{1, 128 * 1024, 1, 128 * 1024, 1} {
+		value := strings.Repeat("x", size)
+		out.Reset()
+		if err = enc.Encode(tmpl, InterfaceMap{"value": value}); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, want := out.String(), "["+value+"]"; got != want {
+			t.Errorf("output with %d bytes was corrupted", size)
+		}
 	}
 }
 
@@ -609,5 +644,46 @@ func BenchmarkEncoderReflectionCold(b *testing.B) {
 		if err = enc.Encode(tmpl, &value); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func BenchmarkEncoderParallel(b *testing.B) {
+	var tests = []struct {
+		name string
+		data interface{}
+	}{
+		{name: "Provider", data: InterfaceMap{"Name": "Gopher"}},
+		{name: "Struct", data: &struct{ Name string }{"Gopher"}},
+		{name: "RawMap", data: map[string]interface{}{"Name": "Gopher"}},
+	}
+
+	for _, tt := range tests {
+		b.Run(tt.name, func(b *testing.B) {
+			tmpl, err := Parse([]byte(strings.Repeat("{{Name}}", 16)), "")
+			if err != nil {
+				b.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, tt.data); err != nil {
+				b.Fatal(err)
+			}
+
+			if got, want := out.String(), strings.Repeat("Gopher", 16); got != want {
+				b.Fatalf("Encode = %q, want %q", got, want)
+			}
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			b.RunParallel(func(pb *testing.PB) {
+				enc := NewEncoder(io.Discard)
+				for pb.Next() {
+					if renderErr := enc.Encode(tmpl, tt.data); renderErr != nil {
+						b.Error(renderErr)
+						return
+					}
+				}
+			})
+		})
 	}
 }
