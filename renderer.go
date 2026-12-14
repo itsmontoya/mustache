@@ -1,10 +1,8 @@
 package mustache
 
 import (
+	"bytes"
 	"sync"
-
-	"github.com/itsmontoya/buffer"
-	"github.com/itsmontoya/escapist"
 )
 
 var rp = rendererPool{
@@ -42,7 +40,7 @@ type Renderer struct {
 	as    []Aficionado
 	isSet bool
 
-	buf *buffer.Buffer
+	buf *bytes.Buffer
 	get func(string) interface{}
 }
 
@@ -69,22 +67,26 @@ func (r *Renderer) render() (err error) {
 
 func (r *Renderer) processValue(tkn valToken) (err error) {
 	if r.a == nil {
-		return
+		return nil
 	}
 
-	if b, ok, invalid := getValueBytes(r.get(tkn.key)); invalid {
+	b, ok, invalid := getValueBytes(r.get(tkn.key))
+	if invalid {
 		return ErrUnsupportedType
-	} else if !ok {
-		return
-	} else {
-		if tkn.escape {
-			b = escapist.Escape(b)
-		}
+	}
 
+	if !ok {
+		return nil
+	}
+
+	switch tkn.escape {
+	case true:
+		writeEscaped(r.buf, b)
+	default:
 		r.buf.Write(b)
 	}
 
-	return
+	return nil
 }
 
 func (r *Renderer) processSection(tkn sectionToken) (err error) {

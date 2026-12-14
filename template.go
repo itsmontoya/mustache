@@ -1,6 +1,6 @@
 package mustache
 
-import "github.com/itsmontoya/buffer"
+import "bytes"
 
 func newTemplate(tmpl []byte, tkns tokens) *Template {
 	return &Template{
@@ -15,7 +15,7 @@ type Template struct {
 	tmpl []byte
 	tkns tokens
 
-	bp *buffer.Pool
+	bp *bufferPool
 }
 
 func (t *Template) setBaseLen(baseLen int) {
@@ -26,7 +26,7 @@ func (t *Template) setBaseLen(baseLen int) {
 	if v := baseLen * 130 / 100; v < 32 {
 		t.bp = bp
 	} else {
-		t.bp = buffer.NewPool(v)
+		t.bp = newBufferPool(v)
 	}
 }
 
@@ -70,7 +70,7 @@ END:
 }
 
 // Render will render a template with the provided data
-func (t *Template) render(a Aficionado, buf *buffer.Buffer) (err error) {
+func (t *Template) render(a Aficionado, buf *bytes.Buffer) (err error) {
 	r := rp.Get()
 	r.t = t
 	r.buf = buf
@@ -90,7 +90,7 @@ func (t *Template) render(a Aficionado, buf *buffer.Buffer) (err error) {
 }
 
 // Render will render a template with the provided data
-func (t *Template) renderList(as []Aficionado, buf *buffer.Buffer) (err error) {
+func (t *Template) renderList(as []Aficionado, buf *bytes.Buffer) (err error) {
 	r := rp.Get()
 	r.t = t
 	r.buf = buf

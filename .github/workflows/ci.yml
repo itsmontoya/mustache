@@ -30,6 +30,9 @@ jobs:
           gofmt -l .
           test -z "$(gofmt -l .)"
 
+      - name: Check standard library dependencies
+        run: test "$(go list -m all)" = "$(go list -m)"
+
       - name: Vet
         run: go vet ./...
 

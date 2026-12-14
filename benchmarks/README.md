@@ -24,3 +24,5 @@ Data setup, expected-output checks, and warm-up renders are outside the measured
 These benchmarks measure successful, single-threaded in-memory operations. They do not establish Mustache specification conformance or measure file I/O, failure paths, cold-start latency, or concurrent scalability. The results are measurements on one host, not universal performance guarantees.
 
 See [BASELINE.md](BASELINE.md) for the recorded environment, sample medians, and raw results.
+
+The [stdlib comparison](STDLIB.md) records rendering measurements after replacing the library dependencies, with the original baseline preserved.
