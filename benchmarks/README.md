@@ -37,3 +37,9 @@ The [allocation optimization pass](OPTIMIZATIONS.md) records before/after measur
 cd ..
 GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoder$' -benchmem -benchtime=200ms -count=5 -cpu=1 .
 ```
+
+The [cached reflection measurements](REFLECTION.md) record warm struct, array, map, and provider paths, plus cold parsing/metadata construction. They also record the costs of routing raw maps through reflection and the direct provider alternative. From the root module:
+
+```sh
+GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -benchtime=200ms -count=5 -cpu=1 .
+```

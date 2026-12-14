@@ -32,13 +32,8 @@ func (e *Encoder) Encode(tmpl *Template, data interface{}) (err error) {
 
 	buf := tmpl.bp.Get()
 	defer tmpl.bp.Put(buf)
-	ok, err := tmpl.renderData(data, buf)
-	if err != nil {
+	if _, err = tmpl.renderData(data, buf); err != nil {
 		return err
-	}
-
-	if !ok {
-		return ErrUnsupportedType
 	}
 
 	var n int

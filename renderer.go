@@ -2,7 +2,9 @@ package mustache
 
 import (
 	"bytes"
+	"reflect"
 
+	"github.com/itsmontoya/mustache/internal/data"
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
@@ -10,15 +12,17 @@ func newRenderer(t *Template, a Aficionado) (out *Renderer) {
 	out = new(Renderer)
 	out.t = &t.tree
 	out.a = a
+	out.cache = t.cache
 	out.buf = t.bp.Get()
 	return out
 }
 
-// Renderer resolves template keys through an Aficionado provider.
+// Renderer resolves template keys through an Aficionado provider or cached reflection.
 type Renderer struct {
-	t  *syntax.Template
-	a  Aficionado
-	as []Aficionado
+	t     *syntax.Template
+	a     Aficionado
+	value data.Value
+	cache *data.Cache
 
 	buf        *bytes.Buffer
 	forEachSet bool
@@ -35,6 +39,8 @@ func (r *Renderer) render(get func(string) interface{}) (err error) {
 			err = r.processSection(tt, get)
 		case syntax.InvertedSection:
 			err = r.processInvertedSection(tt, get)
+		case syntax.Partial:
+			err = r.renderContext(tt.Template)
 		}
 
 		if err != nil {
@@ -46,131 +52,160 @@ func (r *Renderer) render(get func(string) interface{}) (err error) {
 }
 
 func (r *Renderer) processValue(tkn syntax.Value, get func(string) interface{}) (err error) {
-	if r.a == nil {
-		return nil
+	if get == nil {
+		return r.writeReflected(tkn, r.value.Lookup(tkn.Key))
 	}
 
 	v := get(tkn.Key)
 	if s, ok := v.(string); ok {
-		switch tkn.Escape {
-		case true:
-			writeEscaped(r.buf, s)
-		default:
-			r.buf.WriteString(s)
-		}
+		r.writeString(s, tkn.Escape)
 
 		return nil
 	}
 
-	// Numeric values can be formatted directly into the unused output capacity.
+	// Keep built-in provider scalars on the allocation-free formatting path.
 	b, ok, invalid := getValueBytes(v, r.buf.AvailableBuffer())
 	if invalid {
-		return ErrUnsupportedType
+		return r.writeReflected(tkn, r.cache.MakeValue(v))
 	}
 
 	if !ok {
 		return nil
 	}
 
-	switch tkn.Escape {
+	r.writeBytes(b, tkn.Escape)
+	return nil
+}
+
+func (r *Renderer) writeReflected(tkn syntax.Value, v data.Value) (err error) {
+	var ok bool
+	if v, ok = v.Indirect(); !ok || v.Provider() {
+		return ErrUnsupportedType
+	}
+
+	if s, found := v.String(); found {
+		r.writeString(s, tkn.Escape)
+
+		return nil
+	}
+
+	var b []byte
+	if b, ok = v.Append(r.buf.AvailableBuffer()); !ok {
+		return ErrUnsupportedType
+	}
+
+	r.writeBytes(b, tkn.Escape)
+	return nil
+}
+
+func (r *Renderer) writeString(s string, escape bool) {
+	switch escape {
+	case true:
+		writeEscaped(r.buf, s)
+	default:
+		r.buf.WriteString(s)
+	}
+}
+
+func (r *Renderer) writeBytes(b []byte, escape bool) {
+	switch escape {
 	case true:
 		writeEscaped(r.buf, b)
 	default:
 		r.buf.Write(b)
 	}
+}
 
-	return nil
+func (r *Renderer) lookup(key string, get func(string) interface{}) (out data.Value, err error) {
+	if get != nil {
+		switch key {
+		case ".":
+			return r.cache.MakeValue(r.a), nil
+		default:
+			return r.cache.MakeValue(get(key)), nil
+		}
+	}
+
+	if key != "." && r.value.Kind() != reflect.Struct && r.value.Kind() != reflect.Map {
+		return out, ErrUnsupportedType
+	}
+
+	return r.value.Lookup(key), nil
 }
 
 func (r *Renderer) processSection(tkn syntax.Section, get func(string) interface{}) (err error) {
-	s, ok, invalid := r.resolveSection(tkn.Key, get)
-	if invalid {
+	var v data.Value
+	if v, err = r.lookup(tkn.Key, get); err != nil {
+		return err
+	}
+
+	var ok bool
+	if v, ok = v.Indirect(); !ok {
 		return ErrUnsupportedType
 	}
 
-	if !ok {
+	if v.Provider() {
+		return renderReflected(tkn.Template, v, r.buf, r.cache)
+	}
+
+	empty, supported := v.Empty()
+	if !supported {
+		return ErrUnsupportedType
+	}
+
+	if empty {
 		return nil
 	}
 
-	switch v := s.(type) {
-	case Aficionado:
-		return render(tkn.Template, v, r.buf)
-	case []Aficionado:
-		for _, a := range v {
-			if err = render(tkn.Template, a, r.buf); err != nil {
+	switch v.Kind() {
+	case reflect.Bool:
+		return r.renderContext(tkn.Template)
+	case reflect.Array, reflect.Slice:
+		for i := 0; i < v.Len(); i++ {
+			if err = renderReflected(tkn.Template, v.Index(i), r.buf, r.cache); err != nil {
 				return err
 			}
 		}
 
 		return nil
-	case nil:
-		return nil
 	default:
-		return ErrUnsupportedType
+		return renderReflected(tkn.Template, v, r.buf, r.cache)
 	}
-}
-
-func (r *Renderer) resolveSection(key string, get func(string) interface{}) (out interface{}, ok, invalid bool) {
-	if r.as != nil {
-		if key != "." {
-			return nil, false, true
-		}
-
-		return r.as, true, false
-	}
-
-	var v interface{}
-	switch key {
-	case ".":
-		v = r.a != nil
-	default:
-		if get == nil {
-			return nil, false, true
-		}
-
-		v = get(key)
-	}
-
-	return getSection(r.a, v)
 }
 
 func (r *Renderer) processInvertedSection(tkn syntax.InvertedSection, get func(string) interface{}) (err error) {
-	s, ok, invalid := r.resolveInvertedSection(tkn.Key, get)
-	if invalid {
+	var v data.Value
+	if v, err = r.lookup(tkn.Key, get); err != nil {
+		return err
+	}
+
+	var ok bool
+	if v, ok = v.Indirect(); !ok {
 		return ErrUnsupportedType
 	}
 
-	if !ok {
+	if v.Provider() {
 		return nil
 	}
 
-	switch v := s.(type) {
-	case Aficionado:
-		return render(tkn.Template, v, r.buf)
-	case []Aficionado, nil:
-		return renderList(tkn.Template, nil, r.buf)
-	default:
+	empty, supported := v.Empty()
+	if !supported {
 		return ErrUnsupportedType
 	}
-}
 
-func (r *Renderer) resolveInvertedSection(key string, get func(string) interface{}) (out interface{}, ok, invalid bool) {
-	var v interface{}
-	switch {
-	case r.a != nil:
-		switch key {
-		case ".":
-			v = true
-		default:
-			v = get(key)
-		}
-	case key != ".":
-		return nil, false, true
-	default:
-		v = r.as
+	if !empty {
+		return nil
 	}
 
-	return getInvertedSection(r.a, v)
+	return r.renderContext(tkn.Template)
+}
+
+func (r *Renderer) renderContext(t *syntax.Template) (err error) {
+	if r.a != nil {
+		return render(t, r.a, r.buf, r.cache)
+	}
+
+	return renderReflected(t, r.value, r.buf, r.cache)
 }
 
 // ForEach renders the template using fn to resolve each requested key.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/itsmontoya/mustache/internal/data"
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
@@ -29,7 +30,7 @@ func Render(_, _, _ interface{}) (err error) {
 	return nil
 }
 
-func render(t *syntax.Template, a Aficionado, buf *bytes.Buffer) (err error) {
+func render(t *syntax.Template, a Aficionado, buf *bytes.Buffer, cache *data.Cache) (err error) {
 	if a == nil {
 		return ErrUnsupportedType
 	}
@@ -39,15 +40,35 @@ func render(t *syntax.Template, a Aficionado, buf *bytes.Buffer) (err error) {
 	r.t = t
 	r.buf = buf
 	r.a = a
+	r.cache = cache
 	return a.MarshalMustache(r)
 }
 
-func renderList(t *syntax.Template, as []Aficionado, buf *bytes.Buffer) (err error) {
+func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache) (err error) {
+	var ok bool
+	if v, ok = v.Indirect(); !ok {
+		return ErrUnsupportedType
+	}
+
+	if v.Provider() {
+		a, valid := v.Interface().(Aficionado)
+		if !valid {
+			return ErrUnsupportedType
+		}
+
+		return render(t, a, buf, cache)
+	}
+
+	if _, ok = v.Empty(); !ok {
+		return ErrUnsupportedType
+	}
+
 	r := rp.Get()
 	defer rp.Put(r)
 	r.t = t
 	r.buf = buf
-	r.as = as
+	r.cache = cache
+	r.value = v
 	return r.render(nil)
 }
 
@@ -117,82 +138,6 @@ func getValueBytes(value interface{}, dst []byte) (b []byte, ok, invalid bool) {
 	}
 }
 
-func getAficionado(parent Aficionado, value interface{}) (a Aficionado, ok, invalid bool) {
-	switch v := value.(type) {
-	case Aficionado:
-		return v, true, false
-	case bool:
-		switch v {
-		case true:
-			return parent, true, false
-		default:
-			return nil, true, false
-		}
-	case map[string]string:
-		return StringMap(v), true, false
-	case map[string]interface{}:
-		return InterfaceMap(v), true, false
-	case map[string][]byte:
-		return BytesMap(v), true, false
-	case nil:
-		return nil, false, false
-	default:
-		return nil, false, true
-	}
-}
-
-func getSection(parent Aficionado, value interface{}) (s interface{}, ok, invalid bool) {
-	if value == nil {
-		return nil, false, false
-	}
-
-	if a, valid, _ := getAficionado(parent, value); valid {
-		return a, true, false
-	}
-
-	switch v := value.(type) {
-	case []Aficionado:
-		return v, true, false
-	case []interface{}:
-		var values []Aficionado
-		if values, ok, invalid = getAficionados(parent, v); !ok || invalid {
-			return nil, ok, invalid
-		}
-
-		return values, true, false
-	case []byte:
-		return ByteSlice(v).Values(), true, false
-	case []string:
-		return StringSlice(v).Values(), true, false
-	case []int64:
-		return Int64Slice(v).Values(), true, false
-	case []int32:
-		return Int32Slice(v).Values(), true, false
-	case []int:
-		return IntSlice(v).Values(), true, false
-	case []float64:
-		return Float64Slice(v).Values(), true, false
-	case []float32:
-		return Float32Slice(v).Values(), true, false
-	default:
-		return nil, false, true
-	}
-}
-
-func getAficionados(parent Aficionado, values []interface{}) (out []Aficionado, ok, invalid bool) {
-	var a Aficionado
-	out = make([]Aficionado, len(values))
-	for i, v := range values {
-		if a, ok, invalid = getAficionado(parent, v); !ok || invalid {
-			return nil, ok, invalid
-		}
-
-		out[i] = a
-	}
-
-	return out, true, false
-}
-
 func wrapValues[T any](values []T) (out []Aficionado) {
 	out = make([]Aficionado, len(values))
 	for i, v := range values {
@@ -200,51 +145,4 @@ func wrapValues[T any](values []T) (out []Aficionado) {
 	}
 
 	return out
-}
-
-func getInvertedSection(parent Aficionado, value interface{}) (s interface{}, ok, invalid bool) {
-	var empty bool
-	switch v := value.(type) {
-	case bool:
-		empty = !v
-	case string:
-		empty = len(v) == 0
-	case map[string]string:
-		empty = len(v) == 0
-	case map[string]interface{}:
-		empty = len(v) == 0
-	case map[string][]byte:
-		empty = len(v) == 0
-	case []string:
-		empty = len(v) == 0
-	case []int64:
-		empty = len(v) == 0
-	case []int32:
-		empty = len(v) == 0
-	case []int:
-		empty = len(v) == 0
-	case []float64:
-		empty = len(v) == 0
-	case []float32:
-		empty = len(v) == 0
-	case []byte:
-		empty = len(v) == 0
-	case []interface{}:
-		empty = len(v) == 0
-	case []Aficionado:
-		empty = len(v) == 0
-	case Aficionado:
-		return nil, false, false
-	case nil:
-		return nil, true, false
-	default:
-		return nil, false, true
-	}
-
-	switch empty {
-	case true:
-		return parent, true, false
-	default:
-		return nil, false, false
-	}
 }

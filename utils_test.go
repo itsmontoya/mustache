@@ -84,121 +84,27 @@ func Test_getValueBytes(t *testing.T) {
 	}
 }
 
-func Test_getAficionado(t *testing.T) {
-	parent := StringMap{"name": "parent"}
-	var tests = []struct {
-		name    string
-		value   interface{}
-		want    Aficionado
-		ok      bool
-		invalid bool
-	}{
-		{name: "aficionado", value: parent, want: parent, ok: true},
-		{name: "true", value: true, want: parent, ok: true},
-		{name: "false", value: false, ok: true},
-		{name: "strings", value: map[string]string{"a": "b"}, want: StringMap{"a": "b"}, ok: true},
-		{name: "interfaces", value: map[string]interface{}{"a": 2}, want: InterfaceMap{"a": 2}, ok: true},
-		{name: "bytes", value: map[string][]byte{"a": []byte("b")}, want: BytesMap{"a": []byte("b")}, ok: true},
-		{name: "nil"},
-		{name: "unsupported", value: 42, invalid: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			a, ok, invalid := getAficionado(parent, tt.value)
-			if !reflect.DeepEqual(a, tt.want) || ok != tt.ok || invalid != tt.invalid {
-				t.Errorf("getAficionado = (%#v, %t, %t), want (%#v, %t, %t)", a, ok, invalid, tt.want, tt.ok, tt.invalid)
-			}
-		})
-	}
-}
-
-func Test_getSection(t *testing.T) {
-	parent := StringMap{"name": "parent"}
-	var tests = []struct {
-		name    string
-		value   interface{}
-		want    interface{}
-		ok      bool
-		invalid bool
-	}{
-		{name: "nil"},
-		{name: "aficionado", value: parent, want: parent, ok: true},
-		{name: "aficionados", value: []Aficionado{parent}, want: []Aficionado{parent}, ok: true},
-		{name: "interfaces", value: []interface{}{map[string]string{"a": "b"}, true, false}, want: []Aficionado{StringMap{"a": "b"}, parent, nil}, ok: true},
-		{name: "empty interfaces", value: []interface{}{}, want: []Aficionado{}, ok: true},
-		{name: "nil element", value: []interface{}{nil}},
-		{name: "invalid element", value: []interface{}{parent, 1}, invalid: true},
-		{name: "bytes", value: []byte{0, 255}, want: []Aficionado{Value{uint8(0)}, Value{uint8(255)}}, ok: true},
-		{name: "strings", value: []string{"a", "b"}, want: []Aficionado{Value{"a"}, Value{"b"}}, ok: true},
-		{name: "int64s", value: []int64{-1, 2}, want: []Aficionado{Value{int64(-1)}, Value{int64(2)}}, ok: true},
-		{name: "int32s", value: []int32{-1, 2}, want: []Aficionado{Value{int32(-1)}, Value{int32(2)}}, ok: true},
-		{name: "ints", value: []int{-1, 2}, want: []Aficionado{Value{-1}, Value{2}}, ok: true},
-		{name: "float64s", value: []float64{-1.5, 2.5}, want: []Aficionado{Value{float64(-1.5)}, Value{float64(2.5)}}, ok: true},
-		{name: "float32s", value: []float32{-1.5, 2.5}, want: []Aficionado{Value{float32(-1.5)}, Value{float32(2.5)}}, ok: true},
-		{name: "unsupported", value: 42, invalid: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s, ok, invalid := getSection(parent, tt.value)
-			if !reflect.DeepEqual(s, tt.want) || ok != tt.ok || invalid != tt.invalid {
-				t.Errorf("getSection = (%#v, %t, %t), want (%#v, %t, %t)", s, ok, invalid, tt.want, tt.ok, tt.invalid)
-			}
-		})
-	}
-}
-
-func Test_getInvertedSection(t *testing.T) {
-	parent := StringMap{"name": "parent"}
+func Test_sliceValues(t *testing.T) {
 	var tests = []struct {
 		name  string
-		empty interface{}
-		full  interface{}
+		slice interface{ Values() []Aficionado }
+		want  []Aficionado
 	}{
-		{name: "bool", empty: false, full: true},
-		{name: "string", empty: "", full: "hello"},
-		{name: "string map", empty: map[string]string{}, full: map[string]string{"a": "b"}},
-		{name: "interface map", empty: map[string]interface{}{}, full: map[string]interface{}{"a": 1}},
-		{name: "byte map", empty: map[string][]byte{}, full: map[string][]byte{"a": nil}},
-		{name: "strings", empty: []string(nil), full: []string{"a"}},
-		{name: "int64s", empty: []int64{}, full: []int64{1}},
-		{name: "int32s", empty: []int32{}, full: []int32{1}},
-		{name: "ints", empty: []int{}, full: []int{1}},
-		{name: "float64s", empty: []float64{}, full: []float64{1}},
-		{name: "float32s", empty: []float32{}, full: []float32{1}},
-		{name: "bytes", empty: []byte(nil), full: []byte{1}},
-		{name: "interfaces", empty: []interface{}{}, full: []interface{}{parent}},
-		{name: "aficionados", empty: []Aficionado(nil), full: []Aficionado{parent}},
+		{name: "bytes", slice: ByteSlice{0, 255}, want: []Aficionado{Value{uint8(0)}, Value{uint8(255)}}},
+		{name: "strings", slice: StringSlice{"a", "b"}, want: []Aficionado{Value{"a"}, Value{"b"}}},
+		{name: "int64s", slice: Int64Slice{-1, 2}, want: []Aficionado{Value{int64(-1)}, Value{int64(2)}}},
+		{name: "int32s", slice: Int32Slice{-1, 2}, want: []Aficionado{Value{int32(-1)}, Value{int32(2)}}},
+		{name: "ints", slice: IntSlice{-1, 2}, want: []Aficionado{Value{-1}, Value{2}}},
+		{name: "float64s", slice: Float64Slice{-1.5, 2.5}, want: []Aficionado{Value{float64(-1.5)}, Value{float64(2.5)}}},
+		{name: "float32s", slice: Float32Slice{-1.5, 2.5}, want: []Aficionado{Value{float32(-1.5)}, Value{float32(2.5)}}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, ok, invalid := getInvertedSection(parent, tt.empty)
-			if !reflect.DeepEqual(s, parent) || !ok || invalid {
-				t.Errorf("empty: got (%#v, %t, %t), want parent and (true, false)", s, ok, invalid)
-			}
-
-			s, ok, invalid = getInvertedSection(parent, tt.full)
-			if s != nil || ok || invalid {
-				t.Errorf("nonempty: got (%#v, %t, %t), want (nil, false, false)", s, ok, invalid)
+			if got := tt.slice.Values(); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Values = %#v, want %#v", got, tt.want)
 			}
 		})
-	}
-
-	s, ok, invalid := getInvertedSection(parent, nil)
-	if s != nil || !ok || invalid {
-		t.Errorf("nil: got (%#v, %t, %t), want (nil, true, false)", s, ok, invalid)
-	}
-
-	s, ok, invalid = getInvertedSection(parent, parent)
-	if s != nil || ok || invalid {
-		t.Errorf("aficionado: got (%#v, %t, %t), want (nil, false, false)", s, ok, invalid)
-	}
-
-	s, ok, invalid = getInvertedSection(parent, 42)
-	if s != nil || ok || !invalid {
-		t.Errorf("unsupported: got (%#v, %t, %t), want (nil, false, true)", s, ok, invalid)
 	}
 }
 

@@ -22,6 +22,8 @@ func Test_findSectionEnd(t *testing.T) {
 		{name: "invalid closing whitespace", src: "{{/a x}}{{/a}}", ending: "{{/a}}"},
 		{name: "nested", src: "{{#a}}x{{/a}}y{{^b}}z{{/b}}{{/outer}}", ending: "{{/outer}}"},
 		{name: "period", src: "x{{/.}}", ending: "{{/.}}"},
+		{name: "Go name", src: "x{{/item_2}}", ending: "{{/item_2}}"},
+		{name: "dotted name", src: "x{{/a.b}}", ending: "{{/a.b}}"},
 	}
 
 	for _, tt := range tests {
@@ -43,7 +45,7 @@ func Test_findSectionEnd(t *testing.T) {
 func Test_characterClassification(t *testing.T) {
 	for i := 0; i < 256; i++ {
 		b := byte(i)
-		if got, want := isChar(b), strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", rune(b)); got != want {
+		if got, want := isChar(b), strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", rune(b)); got != want {
 			t.Errorf("isChar(%q) = %t, want %t", b, got, want)
 		}
 

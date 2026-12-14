@@ -388,7 +388,7 @@ func (p *parser) consumePartialClosing(b byte) {
 		return
 	}
 
-	p.tokens = append(p.tokens, Section{Key: ".", Template: &child})
+	p.tokens = append(p.tokens, Partial{Template: &child})
 	p.closeContainer()
 }
 

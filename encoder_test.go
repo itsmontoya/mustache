@@ -3,12 +3,214 @@ package mustache
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"math"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"unsafe"
 )
+
+func Test_Encoder_EncodeReflected(t *testing.T) {
+	type text string
+	type number int16
+	type words []text
+	type key string
+	type Person struct {
+		Name string
+		Next *Person
+	}
+	person := Person{Name: "Go", Next: &Person{Name: "Mustache"}}
+	pointer := &person
+	var boxed interface{} = &pointer
+	var tests = []struct {
+		name string
+		src  string
+		data interface{}
+		want string
+	}{
+		{name: "struct", src: "{{Name}}/{{missing}}", data: person, want: "Go/"},
+		{name: "pointers and interfaces", src: "{{Name}}/{{Next.Name}}", data: &boxed, want: "Go/Mustache"},
+		{name: "recursive type", src: "{{Next.Next.Name}}", data: person},
+		{name: "tags", src: "{{name}}/{{Name}}/{{Secret}}/{{private}}", data: struct {
+			Name    string `mustache:"name"`
+			Secret  string `mustache:"-"`
+			private string
+		}{"Go", "hidden", "hidden"}, want: "Go///"},
+		{name: "nil embedded", src: "a{{Name}}b", data: struct{ *Person }{}, want: "ab"},
+		{name: "named string", src: "{{.}}", data: text("<&"), want: "&#60;&#38;"},
+		{name: "named integer", src: "{{.}}", data: number(-42), want: "-42"},
+		{name: "uintptr", src: "{{.}}", data: uintptr(42), want: "42"},
+		{name: "complex", src: "{{.}}", data: complex(1, -2), want: "(1-2i)"},
+		{name: "boolean", src: "{{.}}", data: false, want: "false"},
+		{name: "scalar section", src: "{{#value}}[{{.}}]{{/value}}", data: map[string]int{"value": 0}, want: "[0]"},
+		{name: "empty string section", src: "{{#value}}hidden{{/value}}{{^value}}empty{{/value}}", data: map[string]string{"value": ""}, want: "empty"},
+		{name: "typed list", src: "{{#.}}[{{Name}}]{{/.}}", data: []Person{person, {Name: "Two"}}, want: "[Go][Two]"},
+		{name: "array", src: "{{#.}}[{{.}}]{{/.}}", data: [2]uint16{1, 65535}, want: "[1][65535]"},
+		{name: "named list", src: "{{#.}}[{{.}}]{{/.}}", data: words{"Go", "Mustache"}, want: "[Go][Mustache]"},
+		{name: "mixed list", src: "{{#.}}[{{.}}]{{/.}}", data: []interface{}{42, "Go", true}, want: "[42][Go][true]"},
+		{name: "nested list", src: "{{#.}}{{#.}}{{.}}{{/.}}{{/.}}", data: [][]uint16{{1, 2}, {3}}, want: "123"},
+		{name: "named map keys", src: "{{name}}", data: map[key]text{"name": "Go"}, want: "Go"},
+		{name: "numeric map keys", src: "{{42}}", data: map[uint16]string{42: "Go"}, want: "Go"},
+		{name: "Go field names", src: "{{Name_2}}", data: struct{ Name_2 string }{"Go"}, want: "Go"},
+		{name: "Go section names", src: "{{#item_2}}{{.}}{{/item_2}}", data: map[string][]uint16{"item_2": {42}}, want: "42"},
+		{name: "dotted section names", src: "{{#person.Items}}{{.}}{{/person.Items}}", data: map[string]interface{}{"person": struct{ Items []int }{[]int{42}}}, want: "42"},
+		{name: "interface map keys", src: "{{name}}", data: map[interface{}]text{"name": "Go"}, want: "Go"},
+		{name: "exact dotted key", src: "{{person.Name}}", data: map[string]interface{}{"person.Name": "exact", "person": person}, want: "exact"},
+		{name: "nested map", src: "{{person.Name}}", data: map[string]Person{"person": person}, want: "Go"},
+		{name: "pointer scalar", src: "{{value}}", data: map[string]*Person{"value": nil}},
+		{name: "nil pointer", src: "a{{.}}{{^.}}empty{{/.}}b", data: (*Person)(nil), want: "aemptyb"},
+		{name: "inverted parent", src: "{{^missing}}{{Name}}{{/missing}}", data: person, want: "Go"},
+		{name: "empty array", src: "{{^.}}empty{{/.}}", data: [0]int{}, want: "empty"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := test([]byte(tt.src), tt.data, tt.want); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func Test_Encoder_EncodeReflectionErrors(t *testing.T) {
+	var cycle interface{}
+	cycle = &cycle
+	n := 42
+	var values = []interface{}{make(chan int), func() {}, unsafe.Pointer(&n), cycle}
+	for _, value := range values {
+		t.Run(fmt.Sprintf("%T", value), func(t *testing.T) {
+			for _, root := range []bool{true, false} {
+				var (
+					src              = "before{{value}}after"
+					data interface{} = InterfaceMap{"value": value}
+				)
+
+				if root {
+					src = "before"
+					data = value
+				}
+
+				tmpl, err := Parse([]byte(src), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				var out bytes.Buffer
+				if err = NewEncoder(&out).Encode(tmpl, data); !errors.Is(err, ErrUnsupportedType) {
+					t.Errorf("Encode = %v, want ErrUnsupportedType", err)
+				}
+
+				if out.Len() != 0 {
+					t.Errorf("error wrote %q", out.String())
+				}
+			}
+		})
+	}
+}
+
+func Test_Encoder_EncodeCyclicSections(t *testing.T) {
+	var cycle interface{}
+	cycle = &cycle
+	for _, src := range []string{"before{{#value}}body{{/value}}", "before{{^value}}body{{/value}}", "before{{#.}}{{.}}{{/.}}"} {
+		tmpl, err := Parse([]byte(src), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var value interface{} = InterfaceMap{"value": cycle}
+		if src == "before{{#.}}{{.}}{{/.}}" {
+			value = []interface{}{cycle}
+		}
+
+		var out bytes.Buffer
+		if err = NewEncoder(&out).Encode(tmpl, value); !errors.Is(err, ErrUnsupportedType) {
+			t.Errorf("Encode = %v, want ErrUnsupportedType", err)
+		}
+
+		if out.Len() != 0 {
+			t.Errorf("error wrote %q", out.String())
+		}
+	}
+}
+
+func Test_Encoder_EncodeReflectedReuse(t *testing.T) {
+	tmpl, err := Parse([]byte("{{Name}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	value := struct{ Name string }{}
+	var out bytes.Buffer
+	enc := NewEncoder(&out)
+	for _, name := range []string{"Go", "Mustache", "Again"} {
+		value.Name = name
+		out.Reset()
+		if err = enc.Encode(tmpl, &value); err != nil {
+			t.Fatal(err)
+		}
+
+		if out.String() != name {
+			t.Errorf("cached value = %q, want %q", out.String(), name)
+		}
+	}
+}
+
+func Test_Encoder_EncodeReflectedConcurrent(t *testing.T) {
+	tmpl, err := Parse([]byte("{{Name}}{{#Items}}[{{.}}]{{/Items}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 16; i++ {
+		t.Run("cold cache", func(t *testing.T) {
+			t.Parallel()
+			value := struct {
+				Name  string
+				Items []uint16
+			}{Name: t.Name(), Items: []uint16{1, 2}}
+			var out bytes.Buffer
+			enc := NewEncoder(&out)
+			for j := 0; j < 20; j++ {
+				out.Reset()
+				if renderErr := enc.Encode(tmpl, &value); renderErr != nil {
+					t.Fatal(renderErr)
+				}
+
+				if got, want := out.String(), value.Name+"[1][2]"; got != want {
+					t.Errorf("Encode = %q, want %q", got, want)
+				}
+			}
+		})
+	}
+}
+
+func Test_Encoder_EncodeReflectedPartial(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "part"), []byte("partial{{Name}}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tmpl, err := Parse([]byte("{{>part}}"), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var values = []interface{}{map[string]string{}, struct{ Name string }{"Go"}, false}
+	for _, value := range values {
+		var out bytes.Buffer
+		if err = NewEncoder(&out).Encode(tmpl, value); err != nil {
+			t.Fatal(err)
+		}
+
+		if !strings.HasPrefix(out.String(), "partial") {
+			t.Errorf("partial output = %q", out.String())
+		}
+	}
+}
 
 func Test_Encoder_EncodeScalarReuse(t *testing.T) {
 	large := strconv.FormatFloat(math.MaxFloat64, 'f', -1, 64)
@@ -62,6 +264,7 @@ func Test_Encoder_Encode(t *testing.T) {
 	}{
 		{name: "empty"},
 		{name: "literal", src: "literal", want: "literal"},
+		{name: "byte provider", src: "{{name}}", data: BytesMap{"name": []byte("<&")}, want: "&#60;&#38;"},
 		{name: "values", src: "{{name}}/{{{html}}}", data: StringMap{"name": "<&", "html": "<b>ok</b>"}, want: "&#60;&#38;/<b>ok</b>"},
 		{name: "list", src: "{{#.}}{{.}},{{/.}}", data: []int{1, 2}, want: "1,2,"},
 		{name: "inverted", src: "{{^.}}empty{{/.}}", want: "empty"},
@@ -95,8 +298,8 @@ func Test_Encoder_EncodeErrors(t *testing.T) {
 		data interface{}
 		err  error
 	}{
-		{name: "unsupported root", src: "before", data: 42, err: ErrUnsupportedType},
-		{name: "nil list item", src: "before", data: []interface{}{nil}, err: ErrUnsupportedType},
+		{name: "unsupported root", src: "before", data: make(chan int), err: ErrUnsupportedType},
+		{name: "unsupported list item", src: "before{{#.}}{{.}}{{/.}}", data: []interface{}{make(chan int)}, err: ErrUnsupportedType},
 		{name: "nil provider", src: "before{{#.}}item{{/.}}after", data: []Aficionado{nil}, err: ErrUnsupportedType},
 		{name: "map value", src: "before{{value}}after", data: InterfaceMap{"value": struct{}{}}, err: ErrUnsupportedType},
 		{name: "root list section", src: "before{{#items}}bad{{/items}}", data: []Aficionado{}, err: ErrUnsupportedType},
@@ -327,5 +530,84 @@ func BenchmarkEncoder(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func BenchmarkEncoderReflection(b *testing.B) {
+	type person struct {
+		Name  string
+		Count int
+	}
+	value := person{Name: "Gopher", Count: 42}
+	var (
+		people    = make([]person, 100)
+		providers = make([]Aficionado, 100)
+	)
+
+	for i := range people {
+		people[i] = value
+		providers[i] = InterfaceMap{"Name": "Gopher"}
+	}
+
+	var tests = []struct {
+		name string
+		src  string
+		data interface{}
+		want string
+	}{
+		{name: "Struct", src: "{{Name}}/{{Count}}", data: value, want: "Gopher/42"},
+		{name: "StructPointer", src: "{{Name}}/{{Count}}", data: &value, want: "Gopher/42"},
+		{name: "TypedList100", src: "{{#.}}{{Name}}{{/.}}", data: people, want: strings.Repeat("Gopher", 100)},
+		{name: "ProviderList100", src: "{{#.}}{{Name}}{{/.}}", data: providers, want: strings.Repeat("Gopher", 100)},
+		{name: "RawMap", src: "{{Name}}/{{Count}}", data: map[string]interface{}{"Name": "Gopher", "Count": 42}, want: "Gopher/42"},
+		{name: "Provider", src: "{{Name}}/{{Count}}", data: InterfaceMap{"Name": "Gopher", "Count": 42}, want: "Gopher/42"},
+		{name: "Array", src: "{{#.}}{{.}}{{/.}}", data: [3]uint16{1, 2, 3}, want: "123"},
+	}
+
+	for _, tt := range tests {
+		b.Run(tt.name, func(b *testing.B) {
+			tmpl, err := Parse([]byte(tt.src), "")
+			if err != nil {
+				b.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, tt.data); err != nil {
+				b.Fatal(err)
+			}
+
+			if got := out.String(); got != tt.want {
+				b.Fatalf("Encode = %q, want %q", got, tt.want)
+			}
+
+			enc := NewEncoder(io.Discard)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if err = enc.Encode(tmpl, tt.data); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkEncoderReflectionCold(b *testing.B) {
+	source := []byte("{{Name}}/{{Count}}")
+	value := struct {
+		Name  string
+		Count int
+	}{Name: "Gopher", Count: 42}
+	enc := NewEncoder(io.Discard)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		tmpl, err := Parse(source, "")
+		if err != nil {
+			b.Fatal(err)
+		}
+
+		if err = enc.Encode(tmpl, &value); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

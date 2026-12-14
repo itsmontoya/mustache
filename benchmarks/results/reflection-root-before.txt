@@ -1,0 +1,36 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/mustache
+cpu: Apple M3
+BenchmarkEncoder/Strings         	  563380	       361.4 ns/op	 309.91 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings         	  672127	       360.9 ns/op	 310.37 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings         	  667400	       360.8 ns/op	 310.40 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings         	  671876	       360.8 ns/op	 310.40 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings         	  671774	       365.9 ns/op	 306.13 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap       	 3328503	        73.85 ns/op	  81.25 MB/s	      32 B/op	       2 allocs/op
+BenchmarkEncoder/StringMap       	 3254638	        73.32 ns/op	  81.84 MB/s	      32 B/op	       2 allocs/op
+BenchmarkEncoder/StringMap       	 3209959	        74.56 ns/op	  80.47 MB/s	      32 B/op	       2 allocs/op
+BenchmarkEncoder/StringMap       	 3213974	        74.13 ns/op	  80.93 MB/s	      32 B/op	       2 allocs/op
+BenchmarkEncoder/StringMap       	 3281610	        72.42 ns/op	  82.85 MB/s	      32 B/op	       2 allocs/op
+BenchmarkEncoder/BytesMap        	 3959317	        62.55 ns/op	  95.93 MB/s	      24 B/op	       1 allocs/op
+BenchmarkEncoder/BytesMap        	 3823090	        64.63 ns/op	  92.84 MB/s	      24 B/op	       1 allocs/op
+BenchmarkEncoder/BytesMap        	 3869396	        62.36 ns/op	  96.22 MB/s	      24 B/op	       1 allocs/op
+BenchmarkEncoder/BytesMap        	 3629004	        63.55 ns/op	  94.42 MB/s	      24 B/op	       1 allocs/op
+BenchmarkEncoder/BytesMap        	 3761884	        63.97 ns/op	  93.79 MB/s	      24 B/op	       1 allocs/op
+BenchmarkEncoder/Numbers         	 1868292	       123.6 ns/op	  97.05 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers         	 1943830	       123.1 ns/op	  97.52 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers         	 1941501	       124.5 ns/op	  96.39 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers         	 1934846	       123.2 ns/op	  97.41 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers         	 1942059	       126.9 ns/op	  94.56 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100         	   55485	      4166 ns/op	 360.08 MB/s	    1816 B/op	       2 allocs/op
+BenchmarkEncoder/List100         	   56366	      4822 ns/op	 311.05 MB/s	    1816 B/op	       2 allocs/op
+BenchmarkEncoder/List100         	   49158	      4923 ns/op	 304.69 MB/s	    1816 B/op	       2 allocs/op
+BenchmarkEncoder/List100         	   50611	      4883 ns/op	 307.21 MB/s	    1816 B/op	       2 allocs/op
+BenchmarkEncoder/List100         	   50275	      5029 ns/op	 298.24 MB/s	    1816 B/op	       2 allocs/op
+BenchmarkEncoder/PrimitiveList   	 1000000	       221.7 ns/op	  54.12 MB/s	     144 B/op	       7 allocs/op
+BenchmarkEncoder/PrimitiveList   	 1000000	       215.9 ns/op	  55.59 MB/s	     144 B/op	       7 allocs/op
+BenchmarkEncoder/PrimitiveList   	 1000000	       213.9 ns/op	  56.10 MB/s	     144 B/op	       7 allocs/op
+BenchmarkEncoder/PrimitiveList   	 1000000	       215.0 ns/op	  55.82 MB/s	     144 B/op	       7 allocs/op
+BenchmarkEncoder/PrimitiveList   	 1000000	       213.5 ns/op	  56.20 MB/s	     144 B/op	       7 allocs/op
+PASS
+ok  	github.com/itsmontoya/mustache	9.092s
