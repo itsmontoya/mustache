@@ -16,8 +16,8 @@ The one-iteration run is a correctness smoke check. The repeated run measures st
 The suite covers literal text, scalar and repeated values, sparse and dense escaping, unescaped text, numeric formatting, missing values, sections, inverted sections, nested sections, 10- and 100-element lists, and a larger template. Every fixture verifies the rendered output for both implementations before timing. Fixtures are also checked by normal tests and CI.
 
 - `BenchmarkParse` measures parsing an already resident template. Conversion to local source bytes and validation are excluded from timing.
-- `BenchmarkRender` parses once and measures rendering to an owned string. The local callback copies its borrowed bytes into a string; hoisie returns a string directly. This includes output ownership costs in both implementations.
-- `BenchmarkParseRender` measures parsing and rendering on every iteration, using the actual `Parse` and `Template.Render` APIs rather than the local package-level no-op `Render`.
+- `BenchmarkRender` parses once and measures rendering to an owned string. The local implementation uses an encoder and a `strings.Builder`, reset per operation so each result owns its storage; hoisie returns a string directly. Encoder construction is outside the render-only timer. This includes output ownership costs in both implementations.
+- `BenchmarkParseRender` measures parsing and rendering on every iteration, using `Parse`, `NewEncoder`, and `Encoder.Encode`, including encoder construction rather than the local package-level no-op `Render`.
 
 Data setup, expected-output checks, and warm-up renders are outside the measured region. Both implementations receive the same raw maps and lists. No custom local provider is used to give one implementation a different workload. Escaping differs: the local implementation emits numeric entities for `<`, `>`, and `&`, while hoisie emits named entities. Escaping fixtures assert each representation explicitly, and consequently their output sizes differ. Throughput reports source bytes for parsing and combined operations, and each implementation's output bytes for rendering.
 
@@ -26,3 +26,7 @@ These benchmarks measure successful, single-threaded in-memory operations. They 
 See [BASELINE.md](BASELINE.md) for the recorded environment, sample medians, and raw results.
 
 The [stdlib comparison](STDLIB.md) records rendering measurements after replacing the library dependencies, with the original baseline preserved.
+
+The original [baseline](BASELINE.md) and [stdlib comparison](STDLIB.md) were measured before the encoder API. Their raw results and harness revisions remain unchanged; current runs use the encoder.
+
+The [encoder comparison](ENCODER.md) records the current writer-based API alongside the historical callback baselines and a repeated hoisie control.

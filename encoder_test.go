@@ -1,0 +1,190 @@
+package mustache
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+)
+
+func Test_Encoder_Encode(t *testing.T) {
+	var tests = []struct {
+		name string
+		src  string
+		data interface{}
+		want string
+	}{
+		{name: "empty"},
+		{name: "literal", src: "literal", want: "literal"},
+		{name: "values", src: "{{name}}/{{{html}}}", data: StringMap{"name": "<&", "html": "<b>ok</b>"}, want: "&#60;&#38;/<b>ok</b>"},
+		{name: "list", src: "{{#.}}{{.}},{{/.}}", data: []int{1, 2}, want: "1,2,"},
+		{name: "inverted", src: "{{^.}}empty{{/.}}", want: "empty"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl, err := Parse([]byte(tt.src), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			enc := NewEncoder(&out, tmpl)
+			if err = enc.Encode(tt.data); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := out.String(); got != tt.want {
+				t.Errorf("Encode = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_Encoder_EncodeErrors(t *testing.T) {
+	providerErr := errors.New("provider failed")
+	var tests = []struct {
+		name string
+		src  string
+		data interface{}
+		err  error
+	}{
+		{name: "unsupported root", src: "before", data: 42, err: ErrUnsupportedType},
+		{name: "nil list item", src: "before", data: []interface{}{nil}, err: ErrUnsupportedType},
+		{name: "map value", src: "before{{value}}after", data: InterfaceMap{"value": struct{}{}}, err: ErrUnsupportedType},
+		{name: "root list section", src: "before{{#items}}bad{{/items}}", data: []Aficionado{}, err: ErrUnsupportedType},
+		{name: "nil root section", src: "before{{#items}}bad{{/items}}", err: ErrUnsupportedType},
+		{name: "provider", src: "before", data: failingAficionado{err: providerErr}, err: providerErr},
+		{name: "first list provider", src: "before{{#.}}item{{/.}}after", data: []Aficionado{failingAficionado{err: providerErr}, StringMap{}}, err: providerErr},
+		{name: "nested list provider", src: "before{{#items}}item{{/items}}after", data: InterfaceMap{"items": []Aficionado{failingAficionado{err: providerErr}, StringMap{}}}, err: providerErr},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl, err := Parse([]byte(tt.src), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			w := outputWriter{limit: -1}
+			enc := NewEncoder(&w, tmpl)
+			if err = enc.Encode(tt.data); !errors.Is(err, tt.err) {
+				t.Errorf("Encode = %v, want %v", err, tt.err)
+			}
+
+			if w.calls != 0 || len(w.data) != 0 {
+				t.Errorf("render error wrote %q in %d calls", w.data, w.calls)
+			}
+
+			// A failed render must release renderer state before the next call.
+			if err = enc.Encode(InterfaceMap{}); err != nil {
+				t.Fatalf("Encode after failure = %v", err)
+			}
+		})
+	}
+}
+
+func Test_Encoder_EncodeWriterErrors(t *testing.T) {
+	tmpl, err := Parse([]byte("hello"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeErr := errors.New("write failed")
+	var tests = []struct {
+		name  string
+		limit int
+		err   error
+		want  error
+	}{
+		{name: "short write", limit: 2, want: io.ErrShortWrite},
+		{name: "no progress", limit: 0, want: io.ErrShortWrite},
+		{name: "write failure", limit: -1, err: writeErr, want: writeErr},
+		{name: "partial failure", limit: 2, err: writeErr, want: writeErr},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := outputWriter{limit: tt.limit, err: tt.err}
+			enc := NewEncoder(&w, tmpl)
+			if err = enc.Encode(nil); !errors.Is(err, tt.want) {
+				t.Errorf("Encode = %v, want wrapped %v", err, tt.want)
+			}
+
+			if w.calls != 1 {
+				t.Errorf("Write called %d times, want once", w.calls)
+			}
+		})
+	}
+}
+
+func Test_Encoder_EncodeReuse(t *testing.T) {
+	tmpl, err := Parse([]byte("{{name}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	enc := NewEncoder(&out, tmpl)
+	for _, name := range []string{"Go", "pher"} {
+		if err = enc.Encode(StringMap{"name": name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if got := out.String(); got != "Gopher" {
+		t.Errorf("repeated Encode = %q, want Gopher without a newline", got)
+	}
+}
+
+func Test_Encoder_EncodeInvalidConfiguration(t *testing.T) {
+	tmpl, err := Parse([]byte("hello"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	var tests = []struct {
+		name string
+		enc  *Encoder
+		want string
+	}{
+		{name: "nil writer", enc: NewEncoder(nil, tmpl), want: "nil writer"},
+		{name: "nil template", enc: NewEncoder(&out, nil), want: "nil template"},
+		{name: "zero encoder", enc: new(Encoder), want: "nil writer"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.enc.Encode(nil); got == nil || !strings.Contains(got.Error(), tt.want) {
+				t.Errorf("Encode = %v, want error containing %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_Encoder_EncodeConcurrent(t *testing.T) {
+	tmpl, err := Parse([]byte("{{name}}:{{#items}}{{.}},{{/items}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for i := 0; i < 16; i++ {
+		t.Run("shared template", func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			enc := NewEncoder(&out, tmpl)
+			for j := 0; j < 20; j++ {
+				out.Reset()
+				if encodeErr := enc.Encode(InterfaceMap{"name": "Go", "items": []int{1, 2}}); encodeErr != nil {
+					t.Fatal(encodeErr)
+				}
+
+				if got := out.String(); got != "Go:1,2," {
+					t.Fatalf("Encode = %q, want Go:1,2,", got)
+				}
+			}
+		})
+	}
+}

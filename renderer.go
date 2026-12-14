@@ -1,29 +1,6 @@
 package mustache
 
-import (
-	"bytes"
-	"sync"
-)
-
-var rp = rendererPool{
-	p: sync.Pool{
-		New: func() interface{} {
-			return &Renderer{}
-		},
-	},
-}
-
-type rendererPool struct {
-	p sync.Pool
-}
-
-func (rp *rendererPool) Get() *Renderer {
-	return rp.p.Get().(*Renderer)
-}
-
-func (rp *rendererPool) Put(r *Renderer) {
-	rp.p.Put(r)
-}
+import "bytes"
 
 func newRenderer(t *Template, a Aficionado) *Renderer {
 	return &Renderer{
@@ -108,6 +85,10 @@ func (r *Renderer) processSection(tkn sectionToken) (err error) {
 		if tkn.key == "." {
 			v = r.a != nil
 		} else {
+			if r.get == nil {
+				return ErrUnsupportedType
+			}
+
 			v = r.get(tkn.key)
 		}
 
@@ -123,7 +104,9 @@ func (r *Renderer) processSection(tkn sectionToken) (err error) {
 		err = tkn.t.render(st, r.buf)
 	case []Aficionado:
 		for _, a := range st {
-			err = tkn.t.render(a, r.buf)
+			if err = tkn.t.render(a, r.buf); err != nil {
+				return err
+			}
 		}
 
 	case nil:

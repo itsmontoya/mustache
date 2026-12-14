@@ -16,18 +16,19 @@ var users = []Aficionado{
 func test(src []byte, data interface{}, want string) (err error) {
 	var (
 		t   *Template
-		got string
+		out strings.Builder
 	)
 
 	if t, err = Parse(src, ""); err != nil {
 		return fmt.Errorf("parse template: %w", err)
 	}
 
-	if err = t.Render(data, func(b []byte) { got = string(b) }); err != nil {
+	enc := NewEncoder(&out, t)
+	if err = enc.Encode(data); err != nil {
 		return fmt.Errorf("render template: %w", err)
 	}
 
-	if got != want {
+	if got := out.String(); got != want {
 		return fmt.Errorf("rendered %q, want %q: %w", got, want, errInvalidOutput)
 	}
 

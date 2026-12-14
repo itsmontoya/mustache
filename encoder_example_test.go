@@ -1,0 +1,24 @@
+package mustache_test
+
+import (
+	"bytes"
+	"fmt"
+
+	"github.com/itsmontoya/mustache"
+)
+
+func ExampleEncoder_Encode() {
+	tmpl, err := mustache.Parse([]byte("Hello {{name}}!"), "")
+	if err != nil {
+		panic(err)
+	}
+
+	var out bytes.Buffer
+	enc := mustache.NewEncoder(&out, tmpl)
+	if err = enc.Encode(mustache.StringMap{"name": "Gopher"}); err != nil {
+		panic(err)
+	}
+
+	fmt.Println(out.String())
+	// Output: Hello Gopher!
+}

@@ -1,6 +1,7 @@
 package benchmarks
 
 import (
+	"strings"
 	"testing"
 
 	hoisie "github.com/hoisie/mustache"
@@ -82,13 +83,18 @@ func BenchmarkRender(b *testing.B) {
 				}
 
 				checkLocal(b, w, tmpl)
+				var out strings.Builder
+				enc := local.NewEncoder(&out, tmpl)
 				b.ReportAllocs()
 				b.SetBytes(int64(len(w.want)))
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
-					if err = tmpl.Render(w.data, func(buf []byte) { rendered = string(buf) }); err != nil {
+					out.Reset()
+					if err = enc.Encode(w.data); err != nil {
 						b.Fatal(err)
 					}
+
+					rendered = out.String()
 				}
 			})
 			b.Run("Hoisie", func(b *testing.B) {
@@ -125,6 +131,7 @@ func BenchmarkParseRender(b *testing.B) {
 				}
 
 				checkLocal(b, w, tmpl)
+				var out strings.Builder
 				b.ReportAllocs()
 				b.SetBytes(int64(len(source)))
 				b.ResetTimer()
@@ -133,9 +140,13 @@ func BenchmarkParseRender(b *testing.B) {
 						b.Fatal(err)
 					}
 
-					if err = tmpl.Render(w.data, func(buf []byte) { rendered = string(buf) }); err != nil {
+					out.Reset()
+					enc := local.NewEncoder(&out, tmpl)
+					if err = enc.Encode(w.data); err != nil {
 						b.Fatal(err)
 					}
+
+					rendered = out.String()
 				}
 			})
 			b.Run("Hoisie", func(b *testing.B) {

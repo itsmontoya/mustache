@@ -12,8 +12,7 @@ type StringMap map[string]string
 
 // MarshalMustache is what makes us one of the best, baby!
 func (m StringMap) MarshalMustache(r *Renderer) (err error) {
-	r.ForEach(m.Get)
-	return
+	return r.ForEach(m.Get)
 }
 
 // Get will get a value by key
@@ -26,8 +25,7 @@ type InterfaceMap map[string]interface{}
 
 // MarshalMustache is what makes us one of the best, baby!
 func (m InterfaceMap) MarshalMustache(r *Renderer) (err error) {
-	r.ForEach(m.Get)
-	return
+	return r.ForEach(m.Get)
 }
 
 // Get will get a value by key
@@ -40,8 +38,7 @@ type BytesMap map[string][]byte
 
 // MarshalMustache is what makes us one of the best, baby!
 func (m BytesMap) MarshalMustache(r *Renderer) (err error) {
-	r.ForEach(m.Get)
-	return
+	return r.ForEach(m.Get)
 }
 
 // Get will get a value by key

@@ -30,79 +30,61 @@ func (t *Template) setBaseLen(baseLen int) {
 	}
 }
 
-// Render will render a template with the provided data
+// Render delivers output through a callback whose bytes are borrowed until it returns.
+// The callback may receive partial output when rendering returns an error.
+//
+// Deprecated: Use NewEncoder(w, t).Encode(data).
 func (t *Template) Render(data interface{}, fn func([]byte)) (err error) {
+	buf := t.bp.Get()
+	defer t.bp.Put(buf)
+	ok, err := t.renderData(data, buf)
+	if ok {
+		fn(buf.Bytes())
+	}
+
+	return err
+}
+
+func (t *Template) renderData(data interface{}, buf *bytes.Buffer) (ok bool, err error) {
 	var (
 		s       section
-		ok      bool
 		invalid bool
 	)
 
 	if s, ok, invalid = getSection(nil, data); invalid {
-		return ErrUnsupportedType
-	} else if !ok {
-		if data != nil {
-			return
-		}
-
-		s = nil
+		return false, ErrUnsupportedType
 	}
 
-	buf := t.bp.Get()
+	if !ok && data != nil {
+		return false, nil
+	}
 
 	switch st := s.(type) {
 	case Aficionado:
-		err = t.render(st, buf)
+		return true, t.render(st, buf)
 	case nil:
-		err = t.renderList(nil, buf)
+		return true, t.renderList(nil, buf)
 	case []Aficionado:
-		err = t.renderList(st, buf)
+		return true, t.renderList(st, buf)
 	default:
-		err = ErrUnsupportedType
-		goto END
+		return false, ErrUnsupportedType
 	}
-
-	fn(buf.Bytes())
-
-END:
-	t.bp.Put(buf)
-	return
 }
 
-// Render will render a template with the provided data
 func (t *Template) render(a Aficionado, buf *bytes.Buffer) (err error) {
 	r := rp.Get()
+	defer rp.Put(r)
 	r.t = t
 	r.buf = buf
 	r.a = a
-
-	if err = a.MarshalMustache(r); err != nil {
-		return
-	}
-
-	r.t = nil
-	r.buf = nil
-	r.a = nil
-	r.get = nil
-
-	rp.Put(r)
-	return
+	return a.MarshalMustache(r)
 }
 
-// Render will render a template with the provided data
 func (t *Template) renderList(as []Aficionado, buf *bytes.Buffer) (err error) {
 	r := rp.Get()
+	defer rp.Put(r)
 	r.t = t
 	r.buf = buf
 	r.as = as
-
-	r.render()
-
-	r.t = nil
-	r.buf = nil
-	r.as = nil
-	r.get = nil
-
-	rp.Put(r)
-	return
+	return r.render()
 }
