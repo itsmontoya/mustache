@@ -75,6 +75,11 @@ func Test_getValueBytes(t *testing.T) {
 			if string(b) != tt.want || ok != tt.ok || invalid != tt.invalid {
 				t.Errorf("getValueBytes(%#v) = (%q, %t, %t), want (%q, %t, %t)", tt.value, b, ok, invalid, tt.want, tt.ok, tt.invalid)
 			}
+
+			buf.Write(b)
+			if got, want := buf.String(), "prefix:"+tt.want; got != want {
+				t.Errorf("buffer = %q, want %q", got, want)
+			}
 		})
 	}
 }

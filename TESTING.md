@@ -13,7 +13,7 @@ Tests assert rendered output, supported value conversions, section behavior, syn
 
 Coverage uses `-coverpkg=./...` so public API tests also exercise the internal parser and buffer package counters. Use the `total` reported by `go tool cover -func` for combined library coverage; individual test binaries may report a lower percentage because each one exercises only part of the library.
 
-Combined statement coverage is **99.1% (454 of 458 statements)**.
+Combined statement coverage is **99.1% (458 of 462 statements)**.
 
 The four uncovered statements are the deprecated package-level `Render` no-op and defensive fallback branches in `Renderer.processSection`, `Renderer.processInvertedSection`, and `Template.renderData`. No exclusions or synthetic parser states are used to raise the result.
 

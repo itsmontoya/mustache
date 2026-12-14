@@ -280,3 +280,52 @@ func Test_Encoder_EncodeTemplates(t *testing.T) {
 		t.Errorf("Encode with different templates = %q, want %q", got, want)
 	}
 }
+
+func BenchmarkEncoder(b *testing.B) {
+	var items = make([]interface{}, 100)
+	for i := range items {
+		items[i] = map[string]interface{}{"name": "Gopher"}
+	}
+
+	var tests = []struct {
+		name string
+		src  string
+		data interface{}
+		want string
+	}{
+		{name: "Strings", src: strings.Repeat("{{name}} ", 16), data: InterfaceMap{"name": "Gopher"}, want: strings.Repeat("Gopher ", 16)},
+		{name: "StringMap", src: "{{name}}", data: StringMap{"name": "Gopher"}, want: "Gopher"},
+		{name: "BytesMap", src: "{{name}}", data: BytesMap{"name": []byte("Gopher")}, want: "Gopher"},
+		{name: "Numbers", src: "{{count}}/{{price}}/{{enabled}}", data: InterfaceMap{"count": 42, "price": 12.5, "enabled": true}, want: "42/12.5/true"},
+		{name: "List100", src: "{{#items}}<li>{{name}}</li>{{/items}}", data: InterfaceMap{"items": items}, want: strings.Repeat("<li>Gopher</li>", 100)},
+		{name: "PrimitiveList", src: "{{#.}}{{.}},{{/.}}", data: []string{"Go", "Mustache"}, want: "Go,Mustache,"},
+	}
+
+	for _, tt := range tests {
+		b.Run(tt.name, func(b *testing.B) {
+			tmpl, err := Parse([]byte(tt.src), "")
+			if err != nil {
+				b.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, tt.data); err != nil {
+				b.Fatal(err)
+			}
+
+			if got := out.String(); got != tt.want {
+				b.Fatalf("Encode = %q, want %q", got, tt.want)
+			}
+
+			enc := NewEncoder(io.Discard)
+			b.ReportAllocs()
+			b.SetBytes(int64(len(tt.want)))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if err = enc.Encode(tmpl, tt.data); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
