@@ -2,12 +2,8 @@ package mustache
 
 import (
 	"errors"
-	"fmt"
+	"strings"
 	"testing"
-	"time"
-
-	hmust "github.com/hoisie/mustache"
-	"github.com/itsmontoya/mustache/profiling"
 )
 
 var (
@@ -58,60 +54,46 @@ var (
 	outputStr string
 )
 
-func test(tmpl []byte, d interface{}) (err error) {
-	var t *Template
-	if t, err = Parse(tmpl); err != nil {
-		fmt.Println("Parse error", err)
-		return
-	}
-
-	if err = t.Render(d, func(b []byte) {
-		//	return
-		fmt.Println(string(b))
-	}); err != nil {
-		fmt.Println("Render error")
-		return
-	}
-
-	return
-}
-
 func TestVerySimple(t *testing.T) {
-	if err := test(exampleVerySimple, m); err != nil {
+	if err := test(exampleVerySimple, m, expectedVerySimple); err != nil {
 		t.Error(err)
 	}
 }
 
 func TestSimple(t *testing.T) {
-	if err := test(exampleSimple, m); err != nil {
+	if err := test(exampleSimple, m, expectedSimple); err != nil {
 		t.Error(err)
 	}
 }
 
 func TestApprovedInjection(t *testing.T) {
-	if err := test(exampleApprovedInjection, m); err != nil {
+	if err := test(exampleApprovedInjection, m, expectedApprovedInjection); err != nil {
 		t.Error(err)
 	}
 }
 
+func TestInjection(t *testing.T) {
+	if err := test(exampleInjection, m, expectedInjectionB); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestArrayHTML(t *testing.T) {
-	//if err := test(exampleArrayHTML, users); err != nil {
-	//	t.Error(err)
-	//}
+	if err := test(exampleArrayHTML, users, "<ul><li>Hello Panda!</li><li>Hi Gopher!</li></ul>"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestMissingArrayHTML(t *testing.T) {
-	//if err := test(exampleArrayHTML, nil); err != nil {
-	//	t.Error(err)
-	//}
+	if err := test(exampleArrayHTML, nil, "<ul></ul><div><p>Oh noes!</div></p>"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestLong(t *testing.T) {
-	var err error
-	if err = Render(exampleLong, m, func(b []byte) {
-		outputB = b
-	}); err != nil {
-		return
+	want := strings.NewReplacer("{{ name }}", "Panda", "{{ question }}", "how are you doing today", "{{ injection }}", "&#60;script src=&#34;badsite.com/injectionPage&#34;/&#62;").Replace(exampleLongStr)
+	if err := test(exampleLong, m, want); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -137,51 +119,6 @@ func BenchmarkArrayHTML(b *testing.B) {
 
 func BenchmarkLong(b *testing.B) {
 	benchmark(b, exampleLong, m)
-}
-
-func benchmark(b *testing.B, tgt []byte, data interface{}) {
-	b.StopTimer()
-	var (
-		tmpl *Template
-		err  error
-	)
-
-	if tmpl, err = Parse(tgt); err != nil {
-		b.Error(err)
-		return
-	}
-	b.StartTimer()
-
-	for i := 0; i < b.N; i++ {
-		if err = tmpl.Render(data, func(b []byte) {
-			outputB = b
-		}); err != nil {
-			b.Error(err)
-			return
-		}
-	}
-
-	b.ReportAllocs()
-}
-
-func benchmarkHoisie(b *testing.B, tgt string, data interface{}) {
-	b.StopTimer()
-	var (
-		tmpl *hmust.Template
-		err  error
-	)
-
-	if tmpl, err = hmust.ParseString(tgt); err != nil {
-		b.Error(err)
-		return
-	}
-	b.StartTimer()
-
-	for i := 0; i < b.N; i++ {
-		outputStr = tmpl.Render(data)
-	}
-
-	b.ReportAllocs()
 }
 
 func BenchmarkHoisieVerySimple(b *testing.B) {

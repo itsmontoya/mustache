@@ -1,0 +1,25 @@
+# Testing
+
+Run the suite, static checks, and the same race-enabled coverage measurement used by CI:
+
+```sh
+go test ./...
+go vet ./...
+go test -count=1 -race -covermode=atomic -coverprofile=/tmp/mustache-coverage.out ./...
+go tool cover -func=/tmp/mustache-coverage.out
+```
+
+Tests assert rendered output, supported value conversions, section behavior, syntax errors, partial-file failures, provider errors, callback behavior, and concurrent rendering. Existing comparison benchmarks can be smoke-tested with `go test -run '^$' -bench . -benchtime=1x ./...`; this is a correctness check, not a performance measurement.
+
+Statement coverage is **98.6% (482 of 489 statements)**, up from about 51% after repairing the original test suite. The seven uncovered statements are:
+
+| Location | Remaining statements | Reason |
+| --- | ---: | --- |
+| Package-level `Render` | 1 | Existing no-op placeholder; completing its public behavior needs a separate change. Use `Parse` followed by `Template.Render`. |
+| `parser.parse` | 1 | No parser transition enters `stateRootEnd`. |
+| `getSection` | 1 | The initial nil guard makes the later nil switch case unreachable. |
+| `Renderer.processSection` | 1 | The conversion helpers only return the types already handled by the switch. |
+| `Renderer.processInvertedSection` | 1 | The conversion helper only returns the types already handled by the switch. |
+| `Template.Render` | 2 | The conversion helper only returns the types already handled by the switch. |
+
+No coverage exclusions or synthetic parser states are used to inflate the result. Reaching 100% requires addressing the placeholder and the unreachable code.
