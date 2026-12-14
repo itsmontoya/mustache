@@ -73,17 +73,63 @@ type parser struct {
 	err      error
 }
 
+// parse keeps state dispatch in the scan loop to avoid a call per source byte.
 func (p *parser) parse() (err error) {
 	defer bp.Put(p.key)
 	for ; p.index < len(p.source); p.index++ {
-		p.consume(p.source[p.index])
-		if p.state == stateError {
-			if p.err != nil {
-				return p.err
-			}
+		v := p.source[p.index]
+		switch p.state {
+		case stateRootStart:
+			p.consumeRootStart(v)
 
-			return ErrInvalidSyntax
+		case stateContainerStart:
+			p.consumeContainerStart(v)
+		case stateContainerOpen:
+			p.consumeContainerOpen(v)
+
+		case stateValueOpen:
+			p.consumeValueOpen(v)
+		case stateValueEnd:
+			p.consumeValueEnd(v)
+		case stateValueClosing:
+			p.consumeValueClosing(v, true)
+
+		case stateUnescapedValueStart:
+			p.consumeUnescapedValueStart(v)
+		case stateUnescapedValueOpen:
+			p.consumeUnescapedValueOpen(v)
+		case stateUnescapedValueEnd:
+			p.consumeUnescapedValueEnd(v)
+		case stateUnescapedValueClosingA:
+			p.consumeUnescapedValueClosing(v)
+		case stateUnescapedValueClosingB:
+			p.consumeValueClosing(v, false)
+
+		case stateSectionStart:
+			p.consumeSectionStart(v)
+		case stateSectionOpen:
+			p.consumeSectionOpen(v)
+		case stateSectionEnd:
+			p.consumeSectionEnd(v)
+		case stateSectionClosing:
+			p.consumeSectionClosing(v)
+
+		case statePartialStart:
+			p.consumePartialStart(v)
+		case statePartialOpen:
+			p.consumePartialOpen(v)
+		case statePartialEnd:
+			p.consumePartialEnd(v)
+		case statePartialClosing:
+			p.consumePartialClosing(v)
+
+		case stateError:
+			return p.getError()
 		}
+	}
+
+	if p.state == stateError {
+		return p.getError()
 	}
 
 	if p.start > -1 {
@@ -93,53 +139,12 @@ func (p *parser) parse() (err error) {
 	return nil
 }
 
-func (p *parser) consume(v byte) {
-	switch p.state {
-	case stateRootStart:
-		p.consumeRootStart(v)
-
-	case stateContainerStart:
-		p.consumeContainerStart(v)
-	case stateContainerOpen:
-		p.consumeContainerOpen(v)
-
-	case stateValueOpen:
-		p.consumeValueOpen(v)
-	case stateValueEnd:
-		p.consumeValueEnd(v)
-	case stateValueClosing:
-		p.consumeValueClosing(v, true)
-
-	case stateUnescapedValueStart:
-		p.consumeUnescapedValueStart(v)
-	case stateUnescapedValueOpen:
-		p.consumeUnescapedValueOpen(v)
-	case stateUnescapedValueEnd:
-		p.consumeUnescapedValueEnd(v)
-	case stateUnescapedValueClosingA:
-		p.consumeUnescapedValueClosing(v)
-	case stateUnescapedValueClosingB:
-		p.consumeValueClosing(v, false)
-
-	case stateSectionStart:
-		p.consumeSectionStart(v)
-	case stateSectionOpen:
-		p.consumeSectionOpen(v)
-	case stateSectionEnd:
-		p.consumeSectionEnd(v)
-	case stateSectionClosing:
-		p.consumeSectionClosing(v)
-
-	case statePartialStart:
-		p.consumePartialStart(v)
-	case statePartialOpen:
-		p.consumePartialOpen(v)
-	case statePartialEnd:
-		p.consumePartialEnd(v)
-	case statePartialClosing:
-		p.consumePartialClosing(v)
-
+func (p *parser) getError() (err error) {
+	if p.err != nil {
+		return p.err
 	}
+
+	return ErrInvalidSyntax
 }
 
 func (p *parser) consumeRootStart(b byte) {

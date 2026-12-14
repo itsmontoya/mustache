@@ -2,6 +2,8 @@ package syntax
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -117,5 +119,42 @@ func TestParseInvalidFinalByte(t *testing.T) {
 				t.Errorf("Parse(%q) = (%v, %v), want an empty template and ErrInvalidSyntax", src, tmpl, err)
 			}
 		})
+	}
+}
+
+func TestParsePartialSnapshots(t *testing.T) {
+	dir := t.TempDir()
+	name := filepath.Join(dir, "card.mustache")
+	var (
+		parsed  []Template
+		sources = []string{"first {{name}}", "second {{name}}"}
+	)
+
+	for _, source := range sources {
+		if err := os.WriteFile(name, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		tmpl, err := Parse([]byte("{{>card.mustache}}"), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		parsed = append(parsed, tmpl)
+	}
+
+	for i, tmpl := range parsed {
+		if len(tmpl.Tokens) != 2 {
+			t.Fatalf("partial parsed into %d tokens, want two", len(tmpl.Tokens))
+		}
+
+		section, ok := tmpl.Tokens[1].(Section)
+		if !ok || section.Template == nil {
+			t.Fatalf("partial token = %#v, want a section with a child template", tmpl.Tokens[1])
+		}
+
+		if got := string(section.Template.Source); got != sources[i] {
+			t.Errorf("partial snapshot = %q, want %q", got, sources[i])
+		}
 	}
 }
