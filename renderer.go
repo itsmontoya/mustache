@@ -23,6 +23,8 @@ type Renderer struct {
 	a     Marshaler
 	value data.Value
 	cache *data.Cache
+	// scalarMap keeps typed adapters off the interface-valued scalar lookup path.
+	scalarMap interface{}
 
 	buf        *bytes.Buffer
 	forEachSet bool
@@ -54,6 +56,15 @@ func (r *Renderer) render(get func(string) interface{}) (err error) {
 func (r *Renderer) processValue(tkn syntax.Value, get func(string) interface{}) (err error) {
 	if get == nil {
 		return r.writeReflected(tkn, r.value.Lookup(tkn.Key))
+	}
+
+	switch m := r.scalarMap.(type) {
+	case StringMap:
+		r.writeString(m[tkn.Key], tkn.Escape)
+		return nil
+	case BytesMap:
+		r.writeBytes(m[tkn.Key], tkn.Escape)
+		return nil
 	}
 
 	v := get(tkn.Key)
@@ -210,11 +221,16 @@ func (r *Renderer) renderContext(t *syntax.Template) (err error) {
 
 // ForEach renders the template using fn to resolve each requested key.
 func (r *Renderer) ForEach(fn func(string) interface{}) (err error) {
+	return r.forEach(fn, nil)
+}
+
+func (r *Renderer) forEach(fn func(string) interface{}, scalarMap interface{}) (err error) {
 	if r.forEachSet {
 		return ErrForEachSet
 	}
 
 	r.forEachSet = fn != nil
+	r.scalarMap = scalarMap
 	// Keep provider callbacks on the stack instead of retaining them in the pool.
 	return r.render(fn)
 }
