@@ -1,6 +1,6 @@
 # Benchmarks
 
-This module compares `github.com/itsmontoya/mustache` with the pinned `github.com/hoisie/mustache` revision in [go.mod](go.mod). The local module is replaced with the parent checkout. Keep this module separate so comparison tooling does not add a dependency to the library.
+This module compares `github.com/itsmontoya/mustache`, `github.com/cbroglie/mustache` v1.4.2, Go's `text/template`, and Go's `html/template`. The external version is pinned in [go.mod](go.mod); standard-library versions follow the Go toolchain. The local module is replaced with the parent checkout. Keep this module separate so comparison tooling does not add a dependency to the library.
 
 Run from this directory:
 
@@ -8,26 +8,32 @@ Run from this directory:
 go test ./...
 go test -race ./...
 go test -run '^$' -bench . -benchtime=1x ./...
-GOMAXPROCS=1 go test -run '^$' -bench . -benchmem -benchtime=200ms -count=5 -cpu=1 ./... > results/baseline.txt
+GOMAXPROCS=1 go test -run '^$' -bench . -benchmem -benchtime=200ms -count=5 -cpu=1 ./... > results/comparison.txt
 ```
 
 The one-iteration run is a correctness smoke check. The repeated run measures steady-state performance without race or coverage instrumentation. Close other intensive workloads and use the same machine, Go version, CPU setting, and benchmark revision when comparing changes. Record results before and after a change; avoid comparing timing from different CI runners.
 
-The suite covers literal text, scalar and repeated values, sparse and dense escaping, unescaped text, numeric formatting, missing values, sections, inverted sections, nested sections, 10- and 100-element lists, and a larger template. Every fixture verifies the rendered output for both implementations before timing. Fixtures are also checked by normal tests and CI.
+The suite covers literal text, scalar and repeated values, sparse and dense escaping, unescaped text, numeric formatting, missing values, sections, inverted sections, nested sections, 10- and 100-element lists, and a larger template. Every fixture verifies the rendered output for all four engines before timing. Fixtures are also checked by normal tests and CI.
 
-- `BenchmarkParse` measures parsing an already resident template. Conversion to local source bytes and validation are excluded from timing.
-- `BenchmarkRender` parses once and measures rendering to an owned string. The local implementation uses an encoder and a `strings.Builder`, reset per operation so each result owns its storage; hoisie returns a string directly. Encoder construction is outside the render-only timer. This includes output ownership costs in both implementations.
-- `BenchmarkParseRender` measures parsing and rendering on every iteration, using `Parse`, `NewEncoder`, and `Encoder.Encode`, including encoder construction rather than the local package-level no-op `Render`.
+- `BenchmarkParse` measures parsing an already resident template. Source construction, conversion to local source bytes, and validation are excluded from timing. `html/template` performs contextual escaping during execution; that work is outside this parse-only measurement.
+- `BenchmarkRender` parses once and measures rendering to an owned string. All engines write to a `strings.Builder`, reset per operation so each result owns its storage. The local implementation uses `Encoder.Encode`, cbroglie uses `Template.FRender`, and the standard-library engines use `Template.Execute`. Local encoder construction and the first execution, including HTML contextual escaping, are outside this timer.
+- `BenchmarkParseRender` measures parsing and execution on every iteration, including local encoder construction and each new HTML template's first execution. Resident source and input-data setup remain outside the timer.
 
-Data setup, expected-output checks, and warm-up renders are outside the measured region. Both implementations receive the same raw maps and lists. No custom local provider is used to give one implementation a different workload. Escaping differs: the local implementation emits numeric entities for `<`, `>`, and `&`, while hoisie emits named entities. Escaping fixtures assert each representation explicitly, and consequently their output sizes differ. Throughput reports source bytes for parsing and combined operations, and each implementation's output bytes for rendering.
+Data setup, expected-output checks, and warm-up renders are outside the measured region. No builder is pre-grown; output allocation and growth are part of rendering. All engines receive the same raw maps and lists, with one deliberate exception for trusted HTML described below. No custom local provider substitutes a different workload.
 
-These benchmarks measure successful, single-threaded in-memory operations. They do not establish Mustache specification conformance or measure file I/O, failure paths, cold-start latency, or concurrent scalability. The results are measurements on one host, not universal performance guarantees.
+The two Mustache implementations use the same Mustache source. The standard-library fixtures explicitly spell equivalent templates with dot-prefixed keys, `with`, `range`, and `if not`. `TextTemplate` applies the built-in `html` function to every escaped Mustache interpolation, including ordinary string and numeric fields. It measures that explicit escaping cost, rather than raw unescaped text execution. Its missing-value fixture uses `with` to suppress the default `<no value>` text. `HTMLTemplate` uses native contextual auto-escaping. The unescaped fixture passes `html.HTML` only to `html/template`, constructed outside timing; the other engines receive the same string payload and use their native unescaped syntax.
 
-See [BASELINE.md](BASELINE.md) for the recorded environment, sample medians, and raw results.
+The local implementation emits numeric entities for `<`, `>`, and `&`; cbroglie and both standard-library fixtures emit named entities. Fixtures assert each representation explicitly, so their output sizes differ. The standard-library source lengths also differ from Mustache and from each other. Throughput uses each engine's own source bytes for parsing/combined operations and output bytes for rendering. Compare ns/op for the same workload rather than treating different source byte counts as equal work.
 
-The [root README](../README.md#benchmarks) summarizes the current comparison and local reflection/provider costs. The [rendering and parsing optimization report](RENDERING.md) records before/after samples, parser and partial benchmarks, bounded buffer retention, escaping, parallel rendering, and their tradeoffs. Earlier samples at `27e21c4` remain available for [all comparison fixtures](results/readme-comparison.txt) and [local reflection/provider workloads](results/readme-reflection.txt).
+These benchmarks measure successful, single-threaded in-memory operations. They do not establish Mustache specification conformance or measure file I/O, failure paths, process startup, or concurrent scalability. The results are measurements on one host, not universal performance guarantees.
 
-The [stdlib comparison](STDLIB.md) records rendering measurements after replacing the library dependencies, with the original baseline preserved.
+The [current comparison report](COMPARISON.md) records the environment, medians, and raw results for all three phases. The [root README](../README.md#benchmarks) summarizes rendering and allocation measurements.
+
+The historical reports below compare earlier revisions with hoisie/mustache. Their harnesses, dependencies, and raw samples remain unchanged; they are separate from the current cbroglie/standard-library comparison.
+
+The [rendering and parsing optimization report](RENDERING.md) records before/after samples, parser and partial benchmarks, bounded buffer retention, escaping, parallel rendering, and their tradeoffs. Earlier samples at `27e21c4` remain available for [all comparison fixtures](results/readme-comparison.txt) and [local reflection/provider workloads](results/readme-reflection.txt).
+
+The [dependency-removal comparison](STDLIB.md) records rendering measurements after replacing this library's dependencies with standard-library code; it is not a benchmark against Go's template engines.
 
 The original [baseline](BASELINE.md) and [stdlib comparison](STDLIB.md) were measured before the encoder API. Their raw results and harness revisions remain unchanged; current runs use the encoder.
 
