@@ -8,11 +8,6 @@ import (
 	"testing"
 )
 
-var users = []Aficionado{
-	StringMap{"greeting": "Hello", "name": "Panda"},
-	StringMap{"greeting": "Hi", "name": "Gopher"},
-}
-
 func test(src []byte, data interface{}, want string) (err error) {
 	var (
 		t   *Template
@@ -29,7 +24,7 @@ func test(src []byte, data interface{}, want string) (err error) {
 	}
 
 	if got := out.String(); got != want {
-		return fmt.Errorf("rendered %q, want %q: %w", got, want, errInvalidOutput)
+		return fmt.Errorf("rendered %q, want %q", got, want)
 	}
 
 	return nil

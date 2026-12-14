@@ -3,7 +3,7 @@ package mustache
 import "sync"
 
 var rp = rendererPool{
-	p: sync.Pool{
+	pool: sync.Pool{
 		New: func() interface{} {
 			return &Renderer{}
 		},
@@ -11,16 +11,16 @@ var rp = rendererPool{
 }
 
 type rendererPool struct {
-	p sync.Pool
+	pool sync.Pool
 }
 
 // Get returns a renderer ready for a new render.
-func (rp *rendererPool) Get() (r *Renderer) {
-	return rp.p.Get().(*Renderer)
+func (p *rendererPool) Get() (r *Renderer) {
+	return p.pool.Get().(*Renderer)
 }
 
 // Put clears render state and returns r to the pool.
-func (rp *rendererPool) Put(r *Renderer) {
+func (p *rendererPool) Put(r *Renderer) {
 	*r = Renderer{}
-	rp.p.Put(r)
+	p.pool.Put(r)
 }
