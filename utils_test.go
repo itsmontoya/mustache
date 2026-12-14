@@ -79,6 +79,7 @@ func benchmarkHoisie(b *testing.B, tgt string, data interface{}) {
 
 	b.ReportAllocs()
 }
+
 func Test_getValueBytes(t *testing.T) {
 	var tests = []struct {
 		name    string
