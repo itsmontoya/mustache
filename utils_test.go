@@ -1,6 +1,7 @@
 package mustache
 
 import (
+	"bytes"
 	"fmt"
 	"reflect"
 	"strings"
@@ -229,6 +230,39 @@ func Test_sliceValuesEmpty(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := tt.slice.Values(); got == nil || len(got) != 0 {
 				t.Errorf("Values() = %#v, want an empty non-nil slice", got)
+			}
+		})
+	}
+}
+
+func Test_writeEscaped(t *testing.T) {
+	var tests = []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "empty"},
+		{name: "plain", in: "hello Gopher", want: "hello Gopher"},
+		{name: "all special", in: "'\"&<>", want: "&#39;&#34;&#38;&#60;&#62;"},
+		{name: "mixed", in: "a<b&c>d\"e'f", want: "a&#60;b&#38;c&#62;d&#34;e&#39;f"},
+		{name: "existing entity", in: "&amp;", want: "&#38;amp;"},
+		{name: "unicode", in: "こんにちは <世界>", want: "こんにちは &#60;世界&#62;"},
+		{name: "other punctuation", in: "`!=+{}[]", want: "`!=+{}[]"},
+		{name: "binary", in: "\x00\xff<\x80", want: "\x00\xff&#60;\x80"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			in := []byte(tt.in)
+			buf.WriteString("prefix:")
+			writeEscaped(&buf, in)
+			if got, want := buf.String(), "prefix:"+tt.want; got != want {
+				t.Errorf("writeEscaped = %q, want %q", got, want)
+			}
+
+			if string(in) != tt.in {
+				t.Fatal("input bytes changed")
 			}
 		})
 	}

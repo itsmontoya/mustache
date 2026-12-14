@@ -1,12 +1,10 @@
 package mustache
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path"
-
-	"github.com/itsmontoya/buffer"
-	"github.com/missionMeteora/toolkit/errors"
 )
 
 const (
@@ -69,16 +67,16 @@ const (
 
 const (
 	// ErrInvalidSyntax is returned when syntax is invalid
-	ErrInvalidSyntax = errors.Error("invalid syntax")
+	ErrInvalidSyntax = errorString("invalid syntax")
 
 	// ErrForEachSet is returned when ForEach is called more than once for a particular parser
-	ErrForEachSet = errors.Error("ForEach has already been called for this parser")
+	ErrForEachSet = errorString("ForEach has already been called for this parser")
 
 	// ErrUnsupportedType is returned when an upsupported type is provided
-	ErrUnsupportedType = errors.Error("unsupported type provided")
+	ErrUnsupportedType = errorString("unsupported type provided")
 )
 
-var bp = buffer.NewPool(32)
+var bp = newBufferPool(32)
 
 //var bp = newPool()
 
@@ -114,7 +112,7 @@ func parse(tmpl []byte, fp string) (tkns tokens, err error) {
 }
 
 type parser struct {
-	kbuf *buffer.Buffer
+	kbuf *bytes.Buffer
 
 	tmpl  []byte
 	state uint8
