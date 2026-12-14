@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	hoisie "github.com/hoisie/mustache"
+	cbroglie "github.com/cbroglie/mustache"
 	local "github.com/itsmontoya/mustache"
 )
 
@@ -14,8 +14,8 @@ func makeWorkloads() (out []workload) {
 		{name: "Literal", source: "Hello, world!", want: "Hello, world!"},
 		{name: "Value", source: "Hello {{name}}!", data: map[string]interface{}{"name": "Gopher"}, want: "Hello Gopher!"},
 		{name: "RepeatedValues", source: strings.Repeat("{{name}} ", 16), data: map[string]interface{}{"name": "Gopher"}, want: strings.Repeat("Gopher ", 16)},
-		{name: "Escaped", source: "<p>{{text}}</p>", data: map[string]interface{}{"text": `<a href="x">Tom & 'Go'</a>`}, want: "<p>&#60;a href=&#34;x&#34;&#62;Tom &#38; &#39;Go&#39;&#60;/a&#62;</p>", wantHoisie: "<p>&lt;a href=&#34;x&#34;&gt;Tom &amp; &#39;Go&#39;&lt;/a&gt;</p>"},
-		{name: "EscapeDense", source: "{{text}}", data: map[string]interface{}{"text": strings.Repeat("<&>", 128)}, want: strings.Repeat("&#60;&#38;&#62;", 128), wantHoisie: strings.Repeat("&lt;&amp;&gt;", 128)},
+		{name: "Escaped", source: "<p>{{text}}</p>", data: map[string]interface{}{"text": `<a href="x">Tom & 'Go'</a>`}, want: "<p>&#60;a href=&#34;x&#34;&#62;Tom &#38; &#39;Go&#39;&#60;/a&#62;</p>", wantEscaped: "<p>&lt;a href=&#34;x&#34;&gt;Tom &amp; &#39;Go&#39;&lt;/a&gt;</p>"},
+		{name: "EscapeDense", source: "{{text}}", data: map[string]interface{}{"text": strings.Repeat("<&>", 128)}, want: strings.Repeat("&#60;&#38;&#62;", 128), wantEscaped: strings.Repeat("&lt;&amp;&gt;", 128)},
 		{name: "Unescaped", source: "{{{html}}}", data: map[string]interface{}{"html": "<b>Gopher</b>"}, want: "<b>Gopher</b>"},
 		{name: "Numbers", source: "{{count}}/{{price}}/{{enabled}}", data: map[string]interface{}{"count": 42, "price": 12.5, "enabled": true}, want: "42/12.5/true"},
 		{name: "MissingValue", source: "before{{missing}}after", data: map[string]interface{}{}, want: "beforeafter"},
@@ -57,15 +57,20 @@ func checkLocal(tb testing.TB, w workload, tmpl *local.Template) {
 	}
 }
 
-func checkHoisie(tb testing.TB, w workload, tmpl *hoisie.Template) {
+func checkCbroglie(tb testing.TB, w workload, tmpl *cbroglie.Template) {
 	tb.Helper()
 	want := w.want
-	if w.wantHoisie != "" {
-		want = w.wantHoisie
+	if w.wantEscaped != "" {
+		want = w.wantEscaped
 	}
 
-	if got := tmpl.Render(w.data); got != want {
-		tb.Fatalf("hoisie output = %q, want %q", got, want)
+	var out strings.Builder
+	if err := tmpl.FRender(&out, w.data); err != nil {
+		tb.Fatal(err)
+	}
+
+	if got := out.String(); got != want {
+		tb.Fatalf("cbroglie output = %q, want %q", got, want)
 	}
 }
 
@@ -87,18 +92,18 @@ func benchmarkLocalParse(b *testing.B, w workload) {
 	}
 }
 
-func benchmarkHoisieParse(b *testing.B, w workload) {
-	tmpl, err := hoisie.ParseString(w.source)
+func benchmarkCbroglieParse(b *testing.B, w workload) {
+	tmpl, err := cbroglie.ParseString(w.source)
 	if err != nil {
 		b.Fatal(err)
 	}
 
-	checkHoisie(b, w, tmpl)
+	checkCbroglie(b, w, tmpl)
 	b.ReportAllocs()
 	b.SetBytes(int64(len(w.source)))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if hoisieTemplate, err = hoisie.ParseString(w.source); err != nil {
+		if cbroglieTemplate, err = cbroglie.ParseString(w.source); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -126,23 +131,29 @@ func benchmarkLocalRender(b *testing.B, w workload) {
 	}
 }
 
-func benchmarkHoisieRender(b *testing.B, w workload) {
-	tmpl, err := hoisie.ParseString(w.source)
+func benchmarkCbroglieRender(b *testing.B, w workload) {
+	tmpl, err := cbroglie.ParseString(w.source)
 	if err != nil {
 		b.Fatal(err)
 	}
 
-	checkHoisie(b, w, tmpl)
+	checkCbroglie(b, w, tmpl)
+	var out strings.Builder
 	b.ReportAllocs()
 	want := w.want
-	if w.wantHoisie != "" {
-		want = w.wantHoisie
+	if w.wantEscaped != "" {
+		want = w.wantEscaped
 	}
 
 	b.SetBytes(int64(len(want)))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		rendered = tmpl.Render(w.data)
+		out.Reset()
+		if err = tmpl.FRender(&out, w.data); err != nil {
+			b.Fatal(err)
+		}
+
+		rendered = out.String()
 	}
 }
 
@@ -173,21 +184,27 @@ func benchmarkLocalParseRender(b *testing.B, w workload) {
 	}
 }
 
-func benchmarkHoisieParseRender(b *testing.B, w workload) {
-	tmpl, err := hoisie.ParseString(w.source)
+func benchmarkCbroglieParseRender(b *testing.B, w workload) {
+	tmpl, err := cbroglie.ParseString(w.source)
 	if err != nil {
 		b.Fatal(err)
 	}
 
-	checkHoisie(b, w, tmpl)
+	checkCbroglie(b, w, tmpl)
+	var out strings.Builder
 	b.ReportAllocs()
 	b.SetBytes(int64(len(w.source)))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if tmpl, err = hoisie.ParseString(w.source); err != nil {
+		if tmpl, err = cbroglie.ParseString(w.source); err != nil {
 			b.Fatal(err)
 		}
 
-		rendered = tmpl.Render(w.data)
+		out.Reset()
+		if err = tmpl.FRender(&out, w.data); err != nil {
+			b.Fatal(err)
+		}
+
+		rendered = out.String()
 	}
 }
