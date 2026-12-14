@@ -49,9 +49,6 @@ var (
 	}
 
 	errInvalidOutput = errors.New("invalid output")
-
-	outputB   []byte
-	outputStr string
 )
 
 func TestVerySimple(t *testing.T) {
@@ -95,52 +92,4 @@ func TestLong(t *testing.T) {
 	if err := test(exampleLong, m, want); err != nil {
 		t.Fatal(err)
 	}
-}
-
-func BenchmarkVerySimple(b *testing.B) {
-	benchmark(b, exampleVerySimple, m)
-}
-
-func BenchmarkSimple(b *testing.B) {
-	benchmark(b, exampleSimple, m)
-}
-
-func BenchmarkInjection(b *testing.B) {
-	benchmark(b, exampleInjection, m)
-}
-
-func BenchmarkApprovedInjection(b *testing.B) {
-	benchmark(b, exampleApprovedInjection, m)
-}
-
-func BenchmarkArrayHTML(b *testing.B) {
-	benchmark(b, exampleArrayHTML, users)
-}
-
-func BenchmarkLong(b *testing.B) {
-	benchmark(b, exampleLong, m)
-}
-
-func BenchmarkHoisieVerySimple(b *testing.B) {
-	benchmarkHoisie(b, exampleVerySimpleStr, m)
-}
-
-func BenchmarkHoisieSimple(b *testing.B) {
-	benchmarkHoisie(b, exampleSimpleStr, m)
-}
-
-func BenchmarkHoisieInjection(b *testing.B) {
-	benchmarkHoisie(b, exampleInjectionStr, m)
-}
-
-func BenchmarkHoisieApprovedInjection(b *testing.B) {
-	benchmarkHoisie(b, exampleApprovedInjectionStr, m)
-}
-
-func BenchmarkHoisieArrayHTML(b *testing.B) {
-	benchmarkHoisie(b, exampleArrayHTMLStr, users)
-}
-
-func BenchmarkHoisieLong(b *testing.B) {
-	benchmarkHoisie(b, exampleLongStr, m)
 }

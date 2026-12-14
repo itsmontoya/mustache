@@ -1,0 +1,71 @@
+package benchmarks
+
+import (
+	"strings"
+	"testing"
+
+	hoisie "github.com/hoisie/mustache"
+	local "github.com/itsmontoya/mustache"
+)
+
+func makeWorkloads() (out []workload) {
+	out = []workload{
+		{name: "Literal", source: "Hello, world!", want: "Hello, world!"},
+		{name: "Value", source: "Hello {{name}}!", data: map[string]interface{}{"name": "Gopher"}, want: "Hello Gopher!"},
+		{name: "RepeatedValues", source: strings.Repeat("{{name}} ", 16), data: map[string]interface{}{"name": "Gopher"}, want: strings.Repeat("Gopher ", 16)},
+		{name: "Escaped", source: "<p>{{text}}</p>", data: map[string]interface{}{"text": `<a href="x">Tom & 'Go'</a>`}, want: "<p>&#60;a href=&#34;x&#34;&#62;Tom &#38; &#39;Go&#39;&#60;/a&#62;</p>", wantHoisie: "<p>&lt;a href=&#34;x&#34;&gt;Tom &amp; &#39;Go&#39;&lt;/a&gt;</p>"},
+		{name: "EscapeDense", source: "{{text}}", data: map[string]interface{}{"text": strings.Repeat("<&>", 128)}, want: strings.Repeat("&#60;&#38;&#62;", 128), wantHoisie: strings.Repeat("&lt;&amp;&gt;", 128)},
+		{name: "Unescaped", source: "{{{html}}}", data: map[string]interface{}{"html": "<b>Gopher</b>"}, want: "<b>Gopher</b>"},
+		{name: "Numbers", source: "{{count}}/{{price}}/{{enabled}}", data: map[string]interface{}{"count": 42, "price": 12.5, "enabled": true}, want: "42/12.5/true"},
+		{name: "MissingValue", source: "before{{missing}}after", data: map[string]interface{}{}, want: "beforeafter"},
+		{name: "Section", source: "{{#person}}Hello {{name}}!{{/person}}", data: map[string]interface{}{"person": map[string]interface{}{"name": "Gopher"}}, want: "Hello Gopher!"},
+		{name: "Inverted", source: "{{^items}}No items{{/items}}", data: map[string]interface{}{"items": []interface{}{}}, want: "No items"},
+		{name: "LargeTemplate", source: strings.Repeat("A paragraph for {{name}}. ", 128), data: map[string]interface{}{"name": "Gopher"}, want: strings.Repeat("A paragraph for Gopher. ", 128)},
+	}
+
+	for _, size := range []int{10, 100} {
+		var (
+			items = make([]interface{}, size)
+			want  strings.Builder
+		)
+
+		for i := range items {
+			items[i] = map[string]interface{}{"name": "Gopher"}
+			want.WriteString("<li>Gopher</li>")
+		}
+
+		name := "List10"
+		if size == 100 {
+			name = "List100"
+		}
+
+		out = append(out, workload{name: name, source: "{{#items}}<li>{{name}}</li>{{/items}}", data: map[string]interface{}{"items": items}, want: want.String()})
+	}
+
+	out = append(out, workload{name: "NestedSections", source: "{{#group}}{{#items}}{{name}},{{/items}}{{/group}}", data: map[string]interface{}{"group": map[string]interface{}{"items": []interface{}{map[string]interface{}{"name": "Go"}, map[string]interface{}{"name": "Mustache"}}}}, want: "Go,Mustache,"})
+	return out
+}
+
+func checkLocal(tb testing.TB, w workload, tmpl *local.Template) {
+	tb.Helper()
+	var got string
+	if err := tmpl.Render(w.data, func(b []byte) { got = string(b) }); err != nil {
+		tb.Fatal(err)
+	}
+
+	if got != w.want {
+		tb.Fatalf("local output = %q, want %q", got, w.want)
+	}
+}
+
+func checkHoisie(tb testing.TB, w workload, tmpl *hoisie.Template) {
+	tb.Helper()
+	want := w.want
+	if w.wantHoisie != "" {
+		want = w.wantHoisie
+	}
+
+	if got := tmpl.Render(w.data); got != want {
+		tb.Fatalf("hoisie output = %q, want %q", got, want)
+	}
+}
