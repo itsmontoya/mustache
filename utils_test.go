@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -78,6 +79,30 @@ func Test_getValueBytes(t *testing.T) {
 			buf.Write(b)
 			if got, want := buf.String(), "prefix:"+tt.want; got != want {
 				t.Errorf("buffer = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func Test_sliceValues(t *testing.T) {
+	var tests = []struct {
+		name  string
+		slice interface{ Values() []Aficionado }
+		want  []Aficionado
+	}{
+		{name: "bytes", slice: ByteSlice{0, 255}, want: []Aficionado{Value{uint8(0)}, Value{uint8(255)}}},
+		{name: "strings", slice: StringSlice{"a", "b"}, want: []Aficionado{Value{"a"}, Value{"b"}}},
+		{name: "int64s", slice: Int64Slice{-1, 2}, want: []Aficionado{Value{int64(-1)}, Value{int64(2)}}},
+		{name: "int32s", slice: Int32Slice{-1, 2}, want: []Aficionado{Value{int32(-1)}, Value{int32(2)}}},
+		{name: "ints", slice: IntSlice{-1, 2}, want: []Aficionado{Value{-1}, Value{2}}},
+		{name: "float64s", slice: Float64Slice{-1.5, 2.5}, want: []Aficionado{Value{float64(-1.5)}, Value{float64(2.5)}}},
+		{name: "float32s", slice: Float32Slice{-1.5, 2.5}, want: []Aficionado{Value{float32(-1.5)}, Value{float32(2.5)}}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.slice.Values(); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("Values = %#v, want %#v", got, tt.want)
 			}
 		})
 	}

@@ -27,6 +27,7 @@ func Test_Value_Lookup(t *testing.T) {
 		}{"hidden"}, key: "Name"},
 		{name: "embedded", data: struct{ Embedded }{Embedded{"Go"}}, key: "Name", want: "Go"},
 		{name: "nil embedded", data: struct{ *Embedded }{}, key: "Name"},
+		{name: "embedded pointer", data: struct{ *Embedded }{&Embedded{"Go"}}, key: "Name", want: "Go"},
 		{name: "named embedded", data: struct {
 			Embedded `mustache:"person"`
 		}{Embedded{"Go"}}, key: "person.Name", want: "Go"},

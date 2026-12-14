@@ -58,12 +58,7 @@ func (r *Renderer) processValue(tkn syntax.Value, get func(string) interface{}) 
 
 	v := get(tkn.Key)
 	if s, ok := v.(string); ok {
-		switch tkn.Escape {
-		case true:
-			writeEscaped(r.buf, s)
-		default:
-			r.buf.WriteString(s)
-		}
+		r.writeString(s, tkn.Escape)
 
 		return nil
 	}
@@ -89,12 +84,7 @@ func (r *Renderer) writeReflected(tkn syntax.Value, v data.Value) (err error) {
 	}
 
 	if s, found := v.String(); found {
-		switch tkn.Escape {
-		case true:
-			writeEscaped(r.buf, s)
-		default:
-			r.buf.WriteString(s)
-		}
+		r.writeString(s, tkn.Escape)
 
 		return nil
 	}
@@ -106,6 +96,15 @@ func (r *Renderer) writeReflected(tkn syntax.Value, v data.Value) (err error) {
 
 	r.writeBytes(b, tkn.Escape)
 	return nil
+}
+
+func (r *Renderer) writeString(s string, escape bool) {
+	switch escape {
+	case true:
+		writeEscaped(r.buf, s)
+	default:
+		r.buf.WriteString(s)
+	}
 }
 
 func (r *Renderer) writeBytes(b []byte, escape bool) {

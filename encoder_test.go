@@ -112,6 +112,31 @@ func Test_Encoder_EncodeReflectionErrors(t *testing.T) {
 	}
 }
 
+func Test_Encoder_EncodeCyclicSections(t *testing.T) {
+	var cycle interface{}
+	cycle = &cycle
+	for _, src := range []string{"before{{#value}}body{{/value}}", "before{{^value}}body{{/value}}", "before{{#.}}{{.}}{{/.}}"} {
+		tmpl, err := Parse([]byte(src), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var value interface{} = InterfaceMap{"value": cycle}
+		if src == "before{{#.}}{{.}}{{/.}}" {
+			value = []interface{}{cycle}
+		}
+
+		var out bytes.Buffer
+		if err = NewEncoder(&out).Encode(tmpl, value); !errors.Is(err, ErrUnsupportedType) {
+			t.Errorf("Encode = %v, want ErrUnsupportedType", err)
+		}
+
+		if out.Len() != 0 {
+			t.Errorf("error wrote %q", out.String())
+		}
+	}
+}
+
 func Test_Encoder_EncodeReflectedReuse(t *testing.T) {
 	tmpl, err := Parse([]byte("{{Name}}"), "")
 	if err != nil {
@@ -239,6 +264,7 @@ func Test_Encoder_Encode(t *testing.T) {
 	}{
 		{name: "empty"},
 		{name: "literal", src: "literal", want: "literal"},
+		{name: "byte provider", src: "{{name}}", data: BytesMap{"name": []byte("<&")}, want: "&#60;&#38;"},
 		{name: "values", src: "{{name}}/{{{html}}}", data: StringMap{"name": "<&", "html": "<b>ok</b>"}, want: "&#60;&#38;/<b>ok</b>"},
 		{name: "list", src: "{{#.}}{{.}},{{/.}}", data: []int{1, 2}, want: "1,2,"},
 		{name: "inverted", src: "{{^.}}empty{{/.}}", want: "empty"},
@@ -504,5 +530,84 @@ func BenchmarkEncoder(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func BenchmarkEncoderReflection(b *testing.B) {
+	type person struct {
+		Name  string
+		Count int
+	}
+	value := person{Name: "Gopher", Count: 42}
+	var (
+		people    = make([]person, 100)
+		providers = make([]Aficionado, 100)
+	)
+
+	for i := range people {
+		people[i] = value
+		providers[i] = InterfaceMap{"Name": "Gopher"}
+	}
+
+	var tests = []struct {
+		name string
+		src  string
+		data interface{}
+		want string
+	}{
+		{name: "Struct", src: "{{Name}}/{{Count}}", data: value, want: "Gopher/42"},
+		{name: "StructPointer", src: "{{Name}}/{{Count}}", data: &value, want: "Gopher/42"},
+		{name: "TypedList100", src: "{{#.}}{{Name}}{{/.}}", data: people, want: strings.Repeat("Gopher", 100)},
+		{name: "ProviderList100", src: "{{#.}}{{Name}}{{/.}}", data: providers, want: strings.Repeat("Gopher", 100)},
+		{name: "RawMap", src: "{{Name}}/{{Count}}", data: map[string]interface{}{"Name": "Gopher", "Count": 42}, want: "Gopher/42"},
+		{name: "Provider", src: "{{Name}}/{{Count}}", data: InterfaceMap{"Name": "Gopher", "Count": 42}, want: "Gopher/42"},
+		{name: "Array", src: "{{#.}}{{.}}{{/.}}", data: [3]uint16{1, 2, 3}, want: "123"},
+	}
+
+	for _, tt := range tests {
+		b.Run(tt.name, func(b *testing.B) {
+			tmpl, err := Parse([]byte(tt.src), "")
+			if err != nil {
+				b.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, tt.data); err != nil {
+				b.Fatal(err)
+			}
+
+			if got := out.String(); got != tt.want {
+				b.Fatalf("Encode = %q, want %q", got, tt.want)
+			}
+
+			enc := NewEncoder(io.Discard)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if err = enc.Encode(tmpl, tt.data); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func BenchmarkEncoderReflectionCold(b *testing.B) {
+	source := []byte("{{Name}}/{{Count}}")
+	value := struct {
+		Name  string
+		Count int
+	}{Name: "Gopher", Count: 42}
+	enc := NewEncoder(io.Discard)
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		tmpl, err := Parse(source, "")
+		if err != nil {
+			b.Fatal(err)
+		}
+
+		if err = enc.Encode(tmpl, &value); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
