@@ -29,4 +29,4 @@ The [stdlib comparison](STDLIB.md) records rendering measurements after replacin
 
 The original [baseline](BASELINE.md) and [stdlib comparison](STDLIB.md) were measured before the encoder API. Their raw results and harness revisions remain unchanged; current runs use the encoder.
 
-The [encoder comparison](ENCODER.md) records the current writer-based API alongside the historical callback baselines and a repeated hoisie control.
+The [encoder comparison](ENCODER.md) records the writer-based API at its pinned revision alongside the historical callback baselines and a repeated hoisie control. Current runs use `NewEncoder(writer)` and `Encode(template, data)`; the stored measurements remain unchanged.

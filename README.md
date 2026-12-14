@@ -36,8 +36,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	enc := mustache.NewEncoder(&out, tmpl)
-	if err = enc.Encode(map[string]string{"name": "Gopher"}); err != nil {
+	enc := mustache.NewEncoder(&out)
+	if err = enc.Encode(tmpl, map[string]string{"name": "Gopher"}); err != nil {
 		log.Fatal(err)
 	}
 
@@ -53,9 +53,9 @@ Output:
 
 `Parse(source, baseDir)` takes template bytes and a directory for partial files. Pass `""` when no explicit directory is needed. The parsed template retains the source bytes, so keep them unchanged while using it.
 
-`NewEncoder(writer, template)` returns an `*Encoder`. `Encoder.Encode(data)` renders into an internal buffer, then writes the result without adding a newline. Writers can include a `bytes.Buffer`, file, or HTTP response writer. Rendering errors leave the writer untouched. A writer failure may leave partial output; returned write errors wrap the underlying error, and a short write returns a wrapped `io.ErrShortWrite`.
+`NewEncoder(writer)` returns an `*Encoder`. `Encoder.Encode(template, data)` renders into an internal buffer, then writes the result without adding a newline. Writers can include a `bytes.Buffer`, file, or HTTP response writer. Rendering errors leave the writer untouched. A writer failure may leave partial output; returned write errors wrap the underlying error, and a short write returns a wrapped `io.ErrShortWrite`.
 
-Reuse an encoder for sequential calls; output appends to its writer, so reset a buffer yourself when starting a new result. A nil writer or template is reported by `Encode`. Separate encoders may share a parsed template concurrently when its source and shared data stay unchanged and their writers are independently synchronized.
+Reuse an encoder for sequential calls with the same or different parsed templates; output appends to its writer, so reset a buffer yourself when starting a new result. A nil writer or a nil template passed to `Encode` is reported as an error. Separate encoders may share a parsed template concurrently when its source and shared data stay unchanged and their writers are independently synchronized.
 
 ## Template syntax
 
@@ -85,8 +85,8 @@ if tmpl, err = mustache.Parse([]byte("{{#items}}[{{.}}]{{/items}}{{^items}}No it
 	log.Fatal(err)
 }
 
-enc := mustache.NewEncoder(&out, tmpl)
-if err = enc.Encode(mustache.InterfaceMap{
+enc := mustache.NewEncoder(&out)
+if err = enc.Encode(tmpl, mustache.InterfaceMap{
 	"items": []string{"Go", "Mustache"},
 }); err != nil {
 	log.Fatal(err)
@@ -112,8 +112,8 @@ if tmpl, err = mustache.Parse([]byte("User: {{>card.mustache}}"), "templates"); 
 	log.Fatal(err)
 }
 
-enc := mustache.NewEncoder(&out, tmpl)
-if err = enc.Encode(mustache.StringMap{"name": "Gopher"}); err != nil {
+enc := mustache.NewEncoder(&out)
+if err = enc.Encode(tmpl, mustache.StringMap{"name": "Gopher"}); err != nil {
 	log.Fatal(err)
 }
 
@@ -163,7 +163,7 @@ func (u User) get(key string) (v interface{}) {
 }
 ```
 
-Pass `User{Name: "Gopher"}` to `Encoder.Encode` with a template containing `{{name}}`. Call `ForEach` once per provider invocation; a second call returns `ErrForEachSet`.
+Pass a template containing `{{name}}` and `User{Name: "Gopher"}` to `Encoder.Encode(template, data)`. Call `ForEach` once per provider invocation; a second call returns `ErrForEachSet`.
 
 ## Current limitations
 
@@ -174,7 +174,7 @@ Pass `User{Name: "Gopher"}` to `Encoder.Encode` with a template containing `{{na
 
 ## Migrating from callback rendering
 
-Use `mustache.NewEncoder(writer, template).Encode(data)` for new code. `Template.Render` remains as a deprecated compatibility API; its callback receives borrowed bytes that must be copied before retaining them, and it can receive partial output alongside an error. The deprecated package-level `mustache.Render` helper remains a no-op.
+Use `mustache.NewEncoder(writer).Encode(template, data)` for new code. `Template.Render` remains as a deprecated compatibility API; its callback receives borrowed bytes that must be copied before retaining them, and it can receive partial output alongside an error. The deprecated package-level `mustache.Render` helper remains a no-op.
 
 Rendering errors from built-in map providers, root lists, and list sections now propagate instead of being discarded or overwritten. Custom providers should return the error from `Renderer.ForEach`, as in the example above.
 
