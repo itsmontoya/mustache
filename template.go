@@ -7,7 +7,12 @@ import (
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
-var bp = buffer.NewPool(32)
+const (
+	defaultBufferSize   = 32
+	bufferGrowthPercent = 130
+)
+
+var bp = buffer.NewPool(defaultBufferSize)
 
 func newTemplate(tree syntax.Template) (out *Template) {
 	out = new(Template)
@@ -16,7 +21,7 @@ func newTemplate(tree syntax.Template) (out *Template) {
 	return out
 }
 
-// Template is a parsed template
+// Template holds parsed syntax and reusable rendering buffers.
 type Template struct {
 	tree syntax.Template
 	bp   *buffer.Pool
@@ -27,10 +32,12 @@ func (t *Template) setBaseLen(baseLen int) {
 		baseLen = len(t.tree.Source)
 	}
 
-	if v := baseLen * 130 / 100; v < 32 {
+	size := baseLen * bufferGrowthPercent / 100
+	switch {
+	case size < defaultBufferSize:
 		t.bp = bp
-	} else {
-		t.bp = buffer.NewPool(v)
+	default:
+		t.bp = buffer.NewPool(size)
 	}
 }
 
@@ -51,7 +58,7 @@ func (t *Template) Render(data interface{}, fn func([]byte)) (err error) {
 
 func (t *Template) renderData(data interface{}, buf *bytes.Buffer) (ok bool, err error) {
 	var (
-		s       section
+		s       interface{}
 		invalid bool
 	)
 

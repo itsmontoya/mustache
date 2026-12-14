@@ -8,6 +8,45 @@ import (
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
+// Parse parses source with baseDir as the directory for partial files.
+func Parse(source []byte, baseDir string) (out *Template, err error) {
+	var tree syntax.Template
+	if tree, err = syntax.Parse(source, baseDir); err != nil {
+		if err == syntax.ErrInvalidSyntax {
+			return nil, ErrInvalidSyntax
+		}
+
+		return nil, fmt.Errorf("%w: %w", ErrInvalidSyntax, err)
+	}
+
+	return newTemplate(tree), nil
+}
+
+// Render is an unimplemented legacy helper.
+//
+// Deprecated: Use Parse and NewEncoder(w).Encode(tmpl, data).
+func Render(_, _, _ interface{}) (err error) {
+	return nil
+}
+
+func render(t *syntax.Template, a Aficionado, buf *bytes.Buffer) (err error) {
+	r := rp.Get()
+	defer rp.Put(r)
+	r.t = t
+	r.buf = buf
+	r.a = a
+	return a.MarshalMustache(r)
+}
+
+func renderList(t *syntax.Template, as []Aficionado, buf *bytes.Buffer) (err error) {
+	r := rp.Get()
+	defer rp.Put(r)
+	r.t = t
+	r.buf = buf
+	r.as = as
+	return r.render()
+}
+
 func writeEscaped(buf *bytes.Buffer, in []byte) {
 	var start int
 	for i, b := range in {
@@ -35,254 +74,171 @@ func writeEscaped(buf *bytes.Buffer, in []byte) {
 	buf.Write(in[start:])
 }
 
-func getValueBytes(v interface{}) (b []byte, ok, invalid bool) {
-	ok = true
-	switch nv := v.(type) {
+func getValueBytes(value interface{}) (b []byte, ok, invalid bool) {
+	switch v := value.(type) {
 	case []byte:
-		b = nv
+		return v, true, false
 	case string:
-		b = []byte(nv)
-
+		return []byte(v), true, false
 	case int64:
-		b = strconv.AppendInt(b, nv, 10)
+		return strconv.AppendInt(nil, v, 10), true, false
 	case int32:
-		b = strconv.AppendInt(b, int64(nv), 10)
+		return strconv.AppendInt(nil, int64(v), 10), true, false
 	case int16:
-		b = strconv.AppendInt(b, int64(nv), 10)
+		return strconv.AppendInt(nil, int64(v), 10), true, false
 	case int8:
-		b = strconv.AppendInt(b, int64(nv), 10)
+		return strconv.AppendInt(nil, int64(v), 10), true, false
 	case int:
-		b = strconv.AppendInt(b, int64(nv), 10)
-
+		return strconv.AppendInt(nil, int64(v), 10), true, false
 	case uint64:
-		b = strconv.AppendUint(b, nv, 10)
+		return strconv.AppendUint(nil, v, 10), true, false
 	case uint32:
-		b = strconv.AppendUint(b, uint64(nv), 10)
+		return strconv.AppendUint(nil, uint64(v), 10), true, false
 	case uint16:
-		b = strconv.AppendUint(b, uint64(nv), 10)
+		return strconv.AppendUint(nil, uint64(v), 10), true, false
 	case uint8:
-		b = strconv.AppendUint(b, uint64(nv), 10)
+		return strconv.AppendUint(nil, uint64(v), 10), true, false
 	case uint:
-		b = strconv.AppendUint(b, uint64(nv), 10)
-
+		return strconv.AppendUint(nil, uint64(v), 10), true, false
 	case float64:
-		b = strconv.AppendFloat(b, nv, 'f', -1, 64)
+		return strconv.AppendFloat(nil, v, 'f', -1, 64), true, false
 	case float32:
-		b = strconv.AppendFloat(b, float64(nv), 'f', -1, 32)
-
+		return strconv.AppendFloat(nil, float64(v), 'f', -1, 32), true, false
 	case bool:
-		b = strconv.AppendBool(b, nv)
+		return strconv.AppendBool(nil, v), true, false
 	case nil:
-		ok = false
-
+		return nil, false, false
 	default:
-		ok = false
-		invalid = true
+		return nil, false, true
 	}
-
-	return b, ok, invalid
 }
 
-func getAficionado(pa Aficionado, v interface{}) (a Aficionado, ok, invalid bool) {
-	ok = true
-	switch nv := v.(type) {
+func getAficionado(parent Aficionado, value interface{}) (a Aficionado, ok, invalid bool) {
+	switch v := value.(type) {
 	case Aficionado:
-		a = nv
+		return v, true, false
 	case bool:
-		if nv {
-			a = pa
+		if v {
+			return parent, true, false
 		}
+
+		return nil, true, false
 	case map[string]string:
-		a = StringMap(nv)
+		return StringMap(v), true, false
 	case map[string]interface{}:
-		a = InterfaceMap(nv)
+		return InterfaceMap(v), true, false
 	case map[string][]byte:
-		a = BytesMap(nv)
-
+		return BytesMap(v), true, false
 	case nil:
-		ok = false
-
+		return nil, false, false
 	default:
-		ok = false
-		invalid = true
+		return nil, false, true
 	}
-
-	return a, ok, invalid
 }
 
-func getSection(pa Aficionado, v interface{}) (s section, ok, invalid bool) {
-	if v == nil {
-		return s, ok, invalid
+func getSection(parent Aficionado, value interface{}) (s interface{}, ok, invalid bool) {
+	if value == nil {
+		return nil, false, false
 	}
 
+	if a, valid, _ := getAficionado(parent, value); valid {
+		return a, true, false
+	}
+
+	switch v := value.(type) {
+	case []Aficionado:
+		return v, true, false
+	case []interface{}:
+		var values []Aficionado
+		if values, ok, invalid = getAficionados(parent, v); !ok || invalid {
+			return nil, ok, invalid
+		}
+
+		return values, true, false
+	case []byte:
+		return ByteSlice(v).Values(), true, false
+	case []string:
+		return StringSlice(v).Values(), true, false
+	case []int64:
+		return Int64Slice(v).Values(), true, false
+	case []int32:
+		return Int32Slice(v).Values(), true, false
+	case []int:
+		return IntSlice(v).Values(), true, false
+	case []float64:
+		return Float64Slice(v).Values(), true, false
+	case []float32:
+		return Float32Slice(v).Values(), true, false
+	default:
+		return nil, false, true
+	}
+}
+
+func getAficionados(parent Aficionado, values []interface{}) (out []Aficionado, ok, invalid bool) {
 	var a Aficionado
-	if a, ok, _ = getAficionado(pa, v); ok {
-		s = a
-		return s, ok, invalid
-	}
-
-	ok = true
-	switch nv := v.(type) {
-	case []Aficionado:
-		s = nv
-	case []interface{}:
-		as := make([]Aficionado, len(nv))
-		for k, v := range nv {
-			if a, ok, invalid = getAficionado(pa, v); !ok || invalid {
-				return s, ok, invalid
-			}
-
-			as[k] = a
+	out = make([]Aficionado, len(values))
+	for i, v := range values {
+		if a, ok, invalid = getAficionado(parent, v); !ok || invalid {
+			return nil, ok, invalid
 		}
 
-		s = as
-	case []byte:
-		s = ByteSlice(nv).Values()
-	case []string:
-		s = StringSlice(nv).Values()
-	case []int64:
-		s = Int64Slice(nv).Values()
-	case []int32:
-		s = Int32Slice(nv).Values()
-	case []int:
-		s = IntSlice(nv).Values()
-	case []float64:
-		s = Float64Slice(nv).Values()
-	case []float32:
-		s = Float32Slice(nv).Values()
-
-	case nil:
-		ok = false
-
-	default:
-		ok = false
-		invalid = true
+		out[i] = a
 	}
 
-	return s, ok, invalid
+	return out, true, false
 }
 
-func getInvertedSection(pa Aficionado, v interface{}) (s section, ok, invalid bool) {
-	switch nv := v.(type) {
+func sliceValues[T any](values []T) (out []Aficionado) {
+	out = make([]Aficionado, len(values))
+	for i, v := range values {
+		out[i] = Value{v}
+	}
+
+	return out
+}
+
+func getInvertedSection(parent Aficionado, value interface{}) (s interface{}, ok, invalid bool) {
+	var empty bool
+	switch v := value.(type) {
 	case bool:
-		if !nv {
-			ok = true
-			s = pa
-		}
+		empty = !v
 	case string:
-		if len(nv) == 0 {
-			ok = true
-			s = pa
-		}
-
+		empty = len(v) == 0
 	case map[string]string:
-		if len(nv) == 0 {
-			ok = true
-			s = pa
-		}
+		empty = len(v) == 0
 	case map[string]interface{}:
-		if len(nv) == 0 {
-			ok = true
-			s = pa
-		}
+		empty = len(v) == 0
 	case map[string][]byte:
-		if len(nv) == 0 {
-			ok = true
-			s = pa
-		}
-
+		empty = len(v) == 0
 	case []string:
-		if len(nv) == 0 {
-			s = pa
-			ok = true
-		}
+		empty = len(v) == 0
 	case []int64:
-		if len(nv) == 0 {
-			s = pa
-			ok = true
-		}
+		empty = len(v) == 0
 	case []int32:
-		if len(nv) == 0 {
-			s = pa
-			ok = true
-		}
+		empty = len(v) == 0
 	case []int:
-		if len(nv) == 0 {
-			s = pa
-			ok = true
-		}
+		empty = len(v) == 0
 	case []float64:
-		if len(nv) == 0 {
-			s = pa
-			ok = true
-		}
+		empty = len(v) == 0
 	case []float32:
-		if len(nv) == 0 {
-			s = pa
-			ok = true
-		}
+		empty = len(v) == 0
 	case []byte:
-		if len(nv) == 0 {
-			s = pa
-			ok = true
-		}
+		empty = len(v) == 0
 	case []interface{}:
-		if len(nv) == 0 {
-			s = pa
-			ok = true
-		}
+		empty = len(v) == 0
 	case []Aficionado:
-		if len(nv) == 0 {
-			s = pa
-			ok = true
-		}
-
+		empty = len(v) == 0
 	case Aficionado:
+		return nil, false, false
 	case nil:
-		ok = true
-
+		return nil, true, false
 	default:
-		invalid = true
+		return nil, false, true
 	}
 
-	return s, ok, invalid
-}
-
-// Render is an unimplemented legacy helper.
-//
-// Deprecated: Use Parse and NewEncoder(w).Encode(tmpl, data).
-func Render(_, _, _ interface{}) (err error) {
-	return nil
-}
-
-// Parse parses source with baseDir as the directory for partial files.
-func Parse(source []byte, baseDir string) (out *Template, err error) {
-	var tree syntax.Template
-	if tree, err = syntax.Parse(source, baseDir); err != nil {
-		if err == syntax.ErrInvalidSyntax {
-			return nil, ErrInvalidSyntax
-		}
-
-		return nil, fmt.Errorf("%w: %w", ErrInvalidSyntax, err)
+	if empty {
+		return parent, true, false
 	}
 
-	return newTemplate(tree), nil
-}
-
-func render(t *syntax.Template, a Aficionado, buf *bytes.Buffer) (err error) {
-	r := rp.Get()
-	defer rp.Put(r)
-	r.t = t
-	r.buf = buf
-	r.a = a
-	return a.MarshalMustache(r)
-}
-
-func renderList(t *syntax.Template, as []Aficionado, buf *bytes.Buffer) (err error) {
-	r := rp.Get()
-	defer rp.Put(r)
-	r.t = t
-	r.buf = buf
-	r.as = as
-	return r.render()
+	return nil, false, false
 }

@@ -38,11 +38,11 @@ func (r *Renderer) render() (err error) {
 		}
 
 		if err != nil {
-			break
+			return err
 		}
 	}
 
-	return err
+	return nil
 }
 
 func (r *Renderer) processValue(tkn syntax.Value) (err error) {
@@ -70,97 +70,94 @@ func (r *Renderer) processValue(tkn syntax.Value) (err error) {
 }
 
 func (r *Renderer) processSection(tkn syntax.Section) (err error) {
-	var (
-		s       section
-		ok      bool
-		invalid bool
-	)
-
-	if r.as != nil {
-		if tkn.Key == "." {
-			s = r.as
-		} else {
-			err = ErrUnsupportedType
-			return err
-		}
-	} else {
-		var v interface{}
-		if tkn.Key == "." {
-			v = r.a != nil
-		} else {
-			if r.get == nil {
-				return ErrUnsupportedType
-			}
-
-			v = r.get(tkn.Key)
-		}
-
-		if s, ok, invalid = getSection(r.a, v); invalid {
-			return ErrUnsupportedType
-		} else if !ok {
-			return err
-		}
+	s, ok, invalid := r.section(tkn.Key)
+	if invalid {
+		return ErrUnsupportedType
 	}
 
-	switch st := s.(type) {
+	if !ok {
+		return nil
+	}
+
+	switch v := s.(type) {
 	case Aficionado:
-		err = render(tkn.Template, st, r.buf)
+		return render(tkn.Template, v, r.buf)
 	case []Aficionado:
-		for _, a := range st {
+		for _, a := range v {
 			if err = render(tkn.Template, a, r.buf); err != nil {
 				return err
 			}
 		}
 
+		return nil
 	case nil:
-
+		return nil
 	default:
-		err = ErrUnsupportedType
+		return ErrUnsupportedType
+	}
+}
+
+func (r *Renderer) section(key string) (out interface{}, ok, invalid bool) {
+	if r.as != nil {
+		if key != "." {
+			return nil, false, true
+		}
+
+		return r.as, true, false
 	}
 
-	return err
+	var v interface{}
+	switch key {
+	case ".":
+		v = r.a != nil
+	default:
+		if r.get == nil {
+			return nil, false, true
+		}
+
+		v = r.get(key)
+	}
+
+	return getSection(r.a, v)
 }
 
 func (r *Renderer) processInvertedSection(tkn syntax.InvertedSection) (err error) {
-	var (
-		v       interface{}
-		s       section
-		ok      bool
-		invalid bool
-	)
+	s, ok, invalid := r.invertedSection(tkn.Key)
+	if invalid {
+		return ErrUnsupportedType
+	}
 
-	if r.a != nil {
-		if tkn.Key == "." {
-			v = r.a != nil
-		} else {
-			v = r.get(tkn.Key)
-		}
-	} else {
-		if tkn.Key != "." {
-			err = ErrUnsupportedType
-			return err
-		}
+	if !ok {
+		return nil
+	}
 
+	switch v := s.(type) {
+	case Aficionado:
+		return render(tkn.Template, v, r.buf)
+	case []Aficionado, nil:
+		return renderList(tkn.Template, nil, r.buf)
+	default:
+		return ErrUnsupportedType
+	}
+}
+
+func (r *Renderer) invertedSection(key string) (out interface{}, ok, invalid bool) {
+	var v interface{}
+	switch {
+	case r.a != nil:
+		switch key {
+		case ".":
+			v = true
+		default:
+			v = r.get(key)
+		}
+	case key != ".":
+		return nil, false, true
+	default:
 		v = r.as
 	}
 
-	if s, ok, invalid = getInvertedSection(r.a, v); invalid {
-		return ErrUnsupportedType
-	} else if !ok {
-		return err
-	}
-
-	switch st := s.(type) {
-	case Aficionado:
-		err = render(tkn.Template, st, r.buf)
-	case []Aficionado, nil:
-		err = renderList(tkn.Template, nil, r.buf)
-
-	default:
-		err = ErrUnsupportedType
-	}
-
-	return err
+	return getInvertedSection(r.a, v)
 }
 
 // ForEach renders the template using fn to resolve each requested key.
@@ -172,5 +169,3 @@ func (r *Renderer) ForEach(fn func(string) interface{}) (err error) {
 	r.get = fn
 	return r.render()
 }
-
-type section interface{}

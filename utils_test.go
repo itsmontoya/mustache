@@ -109,7 +109,7 @@ func Test_getSection(t *testing.T) {
 	var tests = []struct {
 		name    string
 		value   interface{}
-		want    section
+		want    interface{}
 		ok      bool
 		invalid bool
 	}{
