@@ -48,7 +48,7 @@ func renderList(t *syntax.Template, as []Aficionado, buf *bytes.Buffer) (err err
 	r.t = t
 	r.buf = buf
 	r.as = as
-	return r.render()
+	return r.render(nil)
 }
 
 func writeEscaped[T ~string | ~[]byte](buf *bytes.Buffer, in T) {
