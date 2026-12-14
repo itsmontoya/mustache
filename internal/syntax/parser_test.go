@@ -118,6 +118,7 @@ func TestParseInvalidSyntax(t *testing.T) {
 		{name: "section after whitespace", src: "{{#a x}}x{{/a}} tail"},
 		{name: "section closing", src: "{{#a}x}x{{/a}} tail"},
 		{name: "section missing end", src: "{{#a}}body"},
+		{name: "extra closing section", src: "{{#a}}body{{/a}}{{/extra}}"},
 		{name: "section invalid body", src: "{{#a}}{{!}} body{{/a}} tail"},
 		{name: "inverted start", src: "{{^!}} tail"},
 		{name: "inverted character", src: "{{^a!}}x{{/a}} tail"},

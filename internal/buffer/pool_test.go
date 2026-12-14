@@ -41,7 +41,7 @@ func BenchmarkPool(b *testing.B) {
 }
 
 func Test_Pool_GetPut(t *testing.T) {
-	for _, size := range []int{0, 32, 1024} {
+	for _, size := range []int{0, 32, 1024, 2 * maxRetainedCapacity} {
 		pool := NewPool(size)
 		buf := pool.Get()
 		if buf.Len() != 0 || buf.Cap() < size {

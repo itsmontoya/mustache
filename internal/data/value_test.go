@@ -49,6 +49,8 @@ func Test_Value_Lookup(t *testing.T) {
 		{name: "named key", data: map[key]string{"name": "Go"}, key: "name", want: "Go"},
 		{name: "interface key", data: map[interface{}]string{"name": "Go"}, key: "name", want: "Go"},
 		{name: "numeric key", data: map[int]string{42: "Go"}, key: "42", want: "Go"},
+		{name: "invalid numeric key", data: map[int]string{42: "Go"}, key: "name"},
+		{name: "unsupported key", data: map[*int]string{}, key: "name"},
 		{name: "missing", data: map[string]string{}, key: "name"},
 		{name: "nil map", data: map[string]string(nil), key: "name"},
 		{name: "nested", data: map[string]interface{}{"person": struct{ Name string }{"Go"}}, key: "person.Name", want: "Go"},

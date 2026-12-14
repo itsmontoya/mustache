@@ -646,3 +646,44 @@ func BenchmarkEncoderReflectionCold(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkEncoderParallel(b *testing.B) {
+	var tests = []struct {
+		name string
+		data interface{}
+	}{
+		{name: "Provider", data: InterfaceMap{"Name": "Gopher"}},
+		{name: "Struct", data: &struct{ Name string }{"Gopher"}},
+		{name: "RawMap", data: map[string]interface{}{"Name": "Gopher"}},
+	}
+
+	for _, tt := range tests {
+		b.Run(tt.name, func(b *testing.B) {
+			tmpl, err := Parse([]byte(strings.Repeat("{{Name}}", 16)), "")
+			if err != nil {
+				b.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, tt.data); err != nil {
+				b.Fatal(err)
+			}
+
+			if got, want := out.String(), strings.Repeat("Gopher", 16); got != want {
+				b.Fatalf("Encode = %q, want %q", got, want)
+			}
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			b.RunParallel(func(pb *testing.PB) {
+				enc := NewEncoder(io.Discard)
+				for pb.Next() {
+					if renderErr := enc.Encode(tmpl, tt.data); renderErr != nil {
+						b.Error(renderErr)
+						return
+					}
+				}
+			})
+		})
+	}
+}
