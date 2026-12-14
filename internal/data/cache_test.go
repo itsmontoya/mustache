@@ -1,0 +1,27 @@
+package data
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+)
+
+func Test_Cache_MakeValue(t *testing.T) {
+	c := NewCache(reflect.TypeFor[fmt.Stringer]())
+	for i := 0; i < 16; i++ {
+		t.Run("concurrent metadata", func(t *testing.T) {
+			t.Parallel()
+			for j := 0; j < 100; j++ {
+				value := struct{ Name string }{Name: t.Name()}
+				v := c.MakeValue(&value)
+				if got, ok := v.Lookup("Name").String(); !ok || got != value.Name {
+					t.Fatalf("lookup = %q, %t; want %q", got, ok, value.Name)
+				}
+
+				if c.describe(reflect.TypeOf(value)) != c.describe(reflect.TypeOf(value)) {
+					t.Fatal("type description was not cached")
+				}
+			}
+		})
+	}
+}
