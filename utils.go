@@ -30,7 +30,7 @@ func Render(_, _, _ interface{}) (err error) {
 	return nil
 }
 
-func render(t *syntax.Template, a Aficionado, buf *bytes.Buffer, cache *data.Cache) (err error) {
+func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cache) (err error) {
 	if a == nil {
 		return ErrUnsupportedType
 	}
@@ -51,7 +51,7 @@ func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache 
 	}
 
 	if v.Provider() {
-		a, valid := v.Interface().(Aficionado)
+		a, valid := v.Interface().(Marshaler)
 		if !valid {
 			return ErrUnsupportedType
 		}
@@ -138,8 +138,8 @@ func getValueBytes(value interface{}, dst []byte) (b []byte, ok, invalid bool) {
 	}
 }
 
-func wrapValues[T any](values []T) (out []Aficionado) {
-	out = make([]Aficionado, len(values))
+func wrapValues[T any](values []T) (out []Marshaler) {
+	out = make([]Marshaler, len(values))
 	for i, v := range values {
 		out[i] = Value{v}
 	}

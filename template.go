@@ -20,7 +20,7 @@ func newTemplate(tree syntax.Template) (out *Template) {
 	out = new(Template)
 	out.tree = tree
 	out.bp = bp
-	out.cache = data.NewCache(reflect.TypeFor[Aficionado]())
+	out.cache = data.NewCache(reflect.TypeFor[Marshaler]())
 	return out
 }
 
@@ -61,7 +61,7 @@ func (t *Template) Render(data interface{}, fn func([]byte)) (err error) {
 }
 
 func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (ok bool, err error) {
-	if a, matches := value.(Aficionado); matches {
+	if a, matches := value.(Marshaler); matches {
 		return true, render(&t.tree, a, buf, t.cache)
 	}
 

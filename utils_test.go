@@ -87,16 +87,16 @@ func Test_getValueBytes(t *testing.T) {
 func Test_sliceValues(t *testing.T) {
 	var tests = []struct {
 		name  string
-		slice interface{ Values() []Aficionado }
-		want  []Aficionado
+		slice interface{ Values() []Marshaler }
+		want  []Marshaler
 	}{
-		{name: "bytes", slice: ByteSlice{0, 255}, want: []Aficionado{Value{uint8(0)}, Value{uint8(255)}}},
-		{name: "strings", slice: StringSlice{"a", "b"}, want: []Aficionado{Value{"a"}, Value{"b"}}},
-		{name: "int64s", slice: Int64Slice{-1, 2}, want: []Aficionado{Value{int64(-1)}, Value{int64(2)}}},
-		{name: "int32s", slice: Int32Slice{-1, 2}, want: []Aficionado{Value{int32(-1)}, Value{int32(2)}}},
-		{name: "ints", slice: IntSlice{-1, 2}, want: []Aficionado{Value{-1}, Value{2}}},
-		{name: "float64s", slice: Float64Slice{-1.5, 2.5}, want: []Aficionado{Value{float64(-1.5)}, Value{float64(2.5)}}},
-		{name: "float32s", slice: Float32Slice{-1.5, 2.5}, want: []Aficionado{Value{float32(-1.5)}, Value{float32(2.5)}}},
+		{name: "bytes", slice: ByteSlice{0, 255}, want: []Marshaler{Value{uint8(0)}, Value{uint8(255)}}},
+		{name: "strings", slice: StringSlice{"a", "b"}, want: []Marshaler{Value{"a"}, Value{"b"}}},
+		{name: "int64s", slice: Int64Slice{-1, 2}, want: []Marshaler{Value{int64(-1)}, Value{int64(2)}}},
+		{name: "int32s", slice: Int32Slice{-1, 2}, want: []Marshaler{Value{int32(-1)}, Value{int32(2)}}},
+		{name: "ints", slice: IntSlice{-1, 2}, want: []Marshaler{Value{-1}, Value{2}}},
+		{name: "float64s", slice: Float64Slice{-1.5, 2.5}, want: []Marshaler{Value{float64(-1.5)}, Value{float64(2.5)}}},
+		{name: "float32s", slice: Float32Slice{-1.5, 2.5}, want: []Marshaler{Value{float32(-1.5)}, Value{float32(2.5)}}},
 	}
 
 	for _, tt := range tests {
@@ -111,7 +111,7 @@ func Test_sliceValues(t *testing.T) {
 func Test_sliceValuesEmpty(t *testing.T) {
 	var tests = []struct {
 		name  string
-		slice interface{ Values() []Aficionado }
+		slice interface{ Values() []Marshaler }
 	}{
 		{name: "nil bytes", slice: ByteSlice(nil)},
 		{name: "empty bytes", slice: ByteSlice{}},

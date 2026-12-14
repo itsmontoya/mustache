@@ -23,7 +23,7 @@ func Test_Template_Render(t *testing.T) {
 		{name: "interface map", src: "{{name}}", data: map[string]interface{}{"name": "Panda"}, want: "Panda", callback: true},
 		{name: "custom value", src: "{{.}}/{{missing}}", data: Value{42}, want: "42/", callback: true},
 		{name: "value error", src: "before{{.}}after", data: Value{struct{}{}}, want: "before", err: ErrUnsupportedType, callback: true},
-		{name: "provider error", src: "literal", data: failingAficionado{err: providerErr}, err: providerErr, callback: true},
+		{name: "provider error", src: "literal", data: failingMarshaler{err: providerErr}, err: providerErr, callback: true},
 		{name: "unsupported root", src: "literal", data: make(chan int), err: ErrUnsupportedType},
 		{name: "nil list element", src: "literal", data: []interface{}{nil}, want: "literal", callback: true},
 		{name: "scalar list element", src: "{{#.}}{{.}}{{/.}}", data: []interface{}{42}, want: "42", callback: true},

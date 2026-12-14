@@ -4,6 +4,6 @@ package mustache
 type ByteSlice []byte
 
 // Values wraps the slice elements as scalar template data.
-func (s ByteSlice) Values() (out []Aficionado) {
+func (s ByteSlice) Values() (out []Marshaler) {
 	return wrapValues(s)
 }

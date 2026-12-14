@@ -14,9 +14,9 @@ func Test_Template_RenderErrors(t *testing.T) {
 		err  error
 	}{
 		{name: "map value", src: "before{{value}}after", data: InterfaceMap{"value": struct{}{}}, err: ErrUnsupportedType},
-		{name: "root list section", src: "before{{#items}}bad{{/items}}", data: []Aficionado{}, err: ErrUnsupportedType},
+		{name: "root list section", src: "before{{#items}}bad{{/items}}", data: []Marshaler{}, err: ErrUnsupportedType},
 		{name: "nil root section", src: "before{{#items}}bad{{/items}}", err: ErrUnsupportedType},
-		{name: "first list error", src: "before{{#.}}bad{{/.}}after", data: []Aficionado{failingAficionado{err: providerErr}, StringMap{}}, err: providerErr},
+		{name: "first list error", src: "before{{#.}}bad{{/.}}after", data: []Marshaler{failingMarshaler{err: providerErr}, StringMap{}}, err: providerErr},
 	}
 
 	for _, tt := range tests {
@@ -39,7 +39,7 @@ func Test_Template_RenderErrors(t *testing.T) {
 }
 
 func Test_mapMarshalMustacheErrors(t *testing.T) {
-	var providers = []Aficionado{StringMap{}, BytesMap{}, InterfaceMap{}}
+	var providers = []Marshaler{StringMap{}, BytesMap{}, InterfaceMap{}}
 	for _, a := range providers {
 		r := Renderer{forEachSet: true}
 		if err := a.MarshalMustache(&r); !errors.Is(err, ErrForEachSet) {

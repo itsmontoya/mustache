@@ -20,7 +20,7 @@ func Test_renderExamples(t *testing.T) {
 		"injection":         []byte("<script src=\"badsite.com/injectionPage\"/>"),
 		"approvedInjection": []byte("<script src=\"goodsite.com/apistuff\"/>"),
 	}
-	users := []Aficionado{
+	users := []Marshaler{
 		StringMap{"greeting": "Hello", "name": "Panda"},
 		StringMap{"greeting": "Hi", "name": "Gopher"},
 	}
