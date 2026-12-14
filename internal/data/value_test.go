@@ -42,6 +42,10 @@ func Test_Value_Lookup(t *testing.T) {
 			Two string `mustache:"name"`
 		}{"one", "two"}, key: "name"},
 		{name: "map", data: map[string]string{"name": "Go"}, key: "name", want: "Go"},
+		{name: "byte map", data: map[string][]byte{"name": []byte("Go")}, key: "name", want: []byte("Go")},
+		{name: "nil interface map", data: map[string]interface{}(nil), key: "name"},
+		{name: "nil byte map", data: map[string][]byte(nil), key: "name"},
+		{name: "missing byte key", data: map[string][]byte{}, key: "name"},
 		{name: "named key", data: map[key]string{"name": "Go"}, key: "name", want: "Go"},
 		{name: "interface key", data: map[interface{}]string{"name": "Go"}, key: "name", want: "Go"},
 		{name: "numeric key", data: map[int]string{42: "Go"}, key: "42", want: "Go"},
@@ -49,6 +53,7 @@ func Test_Value_Lookup(t *testing.T) {
 		{name: "nil map", data: map[string]string(nil), key: "name"},
 		{name: "nested", data: map[string]interface{}{"person": struct{ Name string }{"Go"}}, key: "person.Name", want: "Go"},
 		{name: "exact dotted key", data: map[string]interface{}{"person.Name": "exact", "person": struct{ Name string }{"nested"}}, key: "person.Name", want: "exact"},
+		{name: "exact nil key", data: map[string]interface{}{"person.Name": nil, "person": struct{ Name string }{"nested"}}, key: "person.Name"},
 		{name: "nil pointer", data: (*Embedded)(nil), key: "Name"},
 		{name: "scalar", data: 42, key: "name"},
 		{name: "nil", key: "name"},
@@ -61,6 +66,25 @@ func Test_Value_Lookup(t *testing.T) {
 				t.Errorf("lookup = %#v, want %#v", v.Interface(), tt.want)
 			}
 		})
+	}
+}
+
+func Test_Value_LookupMapChanges(t *testing.T) {
+	c := NewCache(reflect.TypeFor[fmt.Stringer]())
+	m := map[string]interface{}{"name": "first"}
+	v := c.MakeValue(m)
+	if got := v.Lookup("name").Interface(); got != "first" {
+		t.Fatalf("lookup = %v, want first", got)
+	}
+
+	m["name"] = "second"
+	if got := v.Lookup("name").Interface(); got != "second" {
+		t.Fatalf("lookup after update = %v, want second", got)
+	}
+
+	delete(m, "name")
+	if got := v.Lookup("name").Interface(); got != nil {
+		t.Errorf("lookup after delete = %v, want nil", got)
 	}
 }
 

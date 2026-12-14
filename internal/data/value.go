@@ -74,7 +74,7 @@ func (v Value) Lookup(key string) (out Value) {
 		return out
 	}
 
-	if found := v.desc.lookup(v.v, key); found.IsValid() {
+	if found, matched := v.desc.lookup(v.v, key); matched {
 		return v.cache.makeValue(found)
 	}
 
