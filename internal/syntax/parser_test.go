@@ -169,12 +169,12 @@ func TestParsePartialSnapshots(t *testing.T) {
 			t.Fatalf("partial parsed into %d tokens, want two", len(tmpl.Tokens))
 		}
 
-		section, ok := tmpl.Tokens[1].(Section)
-		if !ok || section.Template == nil {
-			t.Fatalf("partial token = %#v, want a section with a child template", tmpl.Tokens[1])
+		partial, ok := tmpl.Tokens[1].(Partial)
+		if !ok || partial.Template == nil {
+			t.Fatalf("partial token = %#v, want a partial with a child template", tmpl.Tokens[1])
 		}
 
-		if got := string(section.Template.Source); got != sources[i] {
+		if got := string(partial.Template.Source); got != sources[i] {
 			t.Errorf("partial snapshot = %q, want %q", got, sources[i])
 		}
 	}

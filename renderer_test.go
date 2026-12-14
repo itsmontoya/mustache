@@ -19,7 +19,7 @@ func Test_Renderer_ForEach(t *testing.T) {
 		{name: "true section", src: "{{#show}}{{name}}{{/show}}", data: InterfaceMap{"show": true, "name": "Panda"}, want: "Panda"},
 		{name: "false section", src: "{{#show}}hidden{{/show}}", data: InterfaceMap{"show": false}},
 		{name: "missing section", src: "{{#show}}hidden{{/show}}", data: InterfaceMap{}},
-		{name: "invalid section", src: "{{#show}}hidden{{/show}}", data: InterfaceMap{"show": 42}, err: ErrUnsupportedType},
+		{name: "invalid section", src: "{{#show}}hidden{{/show}}", data: InterfaceMap{"show": make(chan int)}, err: ErrUnsupportedType},
 		{name: "slice section", src: "{{#items}}{{.}},{{/items}}", data: InterfaceMap{"items": []string{"a", "b"}}, want: "a,b,"},
 		{name: "section provider error", src: "{{#item}}hidden{{/item}}", data: InterfaceMap{"item": failingAficionado{err: providerErr}}, err: providerErr},
 		{name: "list provider error", src: "{{#items}}hidden{{/items}}", data: InterfaceMap{"items": []Aficionado{failingAficionado{err: providerErr}}}, err: providerErr},
@@ -27,7 +27,7 @@ func Test_Renderer_ForEach(t *testing.T) {
 		{name: "false inverted", src: "{{^show}}{{name}}{{/show}}", data: InterfaceMap{"show": false, "name": "Panda"}, want: "Panda"},
 		{name: "true inverted", src: "{{^show}}hidden{{/show}}", data: InterfaceMap{"show": true}},
 		{name: "missing inverted", src: "{{^show}}missing{{/show}}", data: InterfaceMap{}, want: "missing"},
-		{name: "invalid inverted", src: "{{^show}}hidden{{/show}}", data: InterfaceMap{"show": 42}, err: ErrUnsupportedType},
+		{name: "invalid inverted", src: "{{^show}}hidden{{/show}}", data: InterfaceMap{"show": make(chan int)}, err: ErrUnsupportedType},
 		{name: "dot inverted", src: "{{^.}}hidden{{/.}}", data: InterfaceMap{}},
 	}
 
@@ -104,7 +104,7 @@ func Test_Renderer_render(t *testing.T) {
 
 			r := newRenderer(tmpl, nil)
 			defer tmpl.bp.Put(r.buf)
-			r.as = tt.as
+			r.value = tmpl.cache.MakeValue(tt.as)
 			if err = r.render(nil); !errors.Is(err, tt.err) {
 				t.Errorf("render error = %v, want %v", err, tt.err)
 			}
