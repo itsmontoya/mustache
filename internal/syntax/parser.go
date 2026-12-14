@@ -1,6 +1,9 @@
 package syntax
 
-import "path/filepath"
+import (
+	"bytes"
+	"path/filepath"
+)
 
 const (
 	charLCurly      = '{'
@@ -121,7 +124,7 @@ func (p *parser) parse() (err error) {
 		return p.getError()
 	}
 
-	if p.start > -1 {
+	if p.start > -1 && p.start < len(p.source) {
 		p.tokens = append(p.tokens, Text{Start: p.start, End: len(p.source)})
 	}
 
@@ -142,7 +145,13 @@ func (p *parser) consumeRootStart(b byte) {
 	}
 
 	if b != charLCurly {
-		return
+		next := bytes.IndexByte(p.source[p.index+1:], charLCurly)
+		if next < 0 {
+			p.index = len(p.source)
+			return
+		}
+
+		p.index += next + 1
 	}
 
 	p.state = stateContainerStart
@@ -154,10 +163,12 @@ func (p *parser) consumeContainerStart(b byte) {
 		return
 	}
 
-	p.tokens = append(p.tokens, Text{
-		Start: p.start,
-		End:   p.index - 1,
-	})
+	if p.start < p.index-1 {
+		p.tokens = append(p.tokens, Text{
+			Start: p.start,
+			End:   p.index - 1,
+		})
+	}
 
 	p.state = stateContainerOpen
 }

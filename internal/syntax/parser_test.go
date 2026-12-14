@@ -5,9 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
+
+var parsedTemplate Template
 
 func TestParse(t *testing.T) {
 	var tests = []struct {
@@ -15,18 +18,21 @@ func TestParse(t *testing.T) {
 		source string
 		tokens []Token
 	}{
+		{name: "empty"},
 		{name: "literal", source: "hello", tokens: []Token{Text{Start: 0, End: 5}}},
-		{name: "escaped", source: "{{name}}", tokens: []Token{Text{}, Value{Key: "name", Escape: true}}},
-		{name: "unescaped", source: "{{{html}}}", tokens: []Token{Text{}, Value{Key: "html"}}},
+		{name: "escaped", source: "{{name}}", tokens: []Token{Value{Key: "name", Escape: true}}},
+		{name: "unescaped", source: "{{{html}}}", tokens: []Token{Value{Key: "html"}}},
+		{name: "adjacent", source: "{{a}}{{b}}", tokens: []Token{Value{Key: "a", Escape: true}, Value{Key: "b", Escape: true}}},
+		{name: "single braces", source: "a{b}c{", tokens: []Token{Text{Start: 0, End: 6}}},
 		{
 			name:   "section",
 			source: "{{#show}}ok{{/show}}",
-			tokens: []Token{Text{}, Section{Key: "show", Template: &Template{Source: []byte("ok"), Tokens: []Token{Text{Start: 0, End: 2}}}}},
+			tokens: []Token{Section{Key: "show", Template: &Template{Source: []byte("ok"), Tokens: []Token{Text{Start: 0, End: 2}}}}},
 		},
 		{
 			name:   "inverted section",
 			source: "{{^show}}no{{/show}}",
-			tokens: []Token{Text{}, InvertedSection{Key: "show", Template: &Template{Source: []byte("no"), Tokens: []Token{Text{Start: 0, End: 2}}}}},
+			tokens: []Token{InvertedSection{Key: "show", Template: &Template{Source: []byte("no"), Tokens: []Token{Text{Start: 0, End: 2}}}}},
 		},
 	}
 
@@ -165,17 +171,47 @@ func TestParsePartialSnapshots(t *testing.T) {
 	}
 
 	for i, tmpl := range parsed {
-		if len(tmpl.Tokens) != 2 {
-			t.Fatalf("partial parsed into %d tokens, want two", len(tmpl.Tokens))
+		if len(tmpl.Tokens) != 1 {
+			t.Fatalf("partial parsed into %d tokens, want one", len(tmpl.Tokens))
 		}
 
-		partial, ok := tmpl.Tokens[1].(Partial)
+		partial, ok := tmpl.Tokens[0].(Partial)
 		if !ok || partial.Template == nil {
-			t.Fatalf("partial token = %#v, want a partial with a child template", tmpl.Tokens[1])
+			t.Fatalf("partial token = %#v, want a partial with a child template", tmpl.Tokens[0])
 		}
 
 		if got := string(partial.Template.Source); got != sources[i] {
 			t.Errorf("partial snapshot = %q, want %q", got, sources[i])
 		}
+	}
+}
+
+func BenchmarkParseLiteral(b *testing.B) {
+	for _, size := range []int{64, 4096, 65536} {
+		b.Run(strconv.Itoa(size), func(b *testing.B) {
+			benchmarkParse(b, []byte(strings.Repeat("a", size)), "")
+		})
+	}
+}
+
+func BenchmarkParseNested(b *testing.B) {
+	for _, depth := range []int{1, 16, 64, 128} {
+		b.Run(strconv.Itoa(depth), func(b *testing.B) {
+			source := strings.Repeat("{{#x}}", depth) + strings.Repeat("a", 4096) + strings.Repeat("{{/x}}", depth)
+			benchmarkParse(b, []byte(source), "")
+		})
+	}
+}
+
+func BenchmarkParsePartials(b *testing.B) {
+	dir := b.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "card"), []byte("<p>{{Name}}</p>"), 0o600); err != nil {
+		b.Fatal(err)
+	}
+
+	for _, count := range []int{1, 16, 64} {
+		b.Run(strconv.Itoa(count), func(b *testing.B) {
+			benchmarkParse(b, []byte(strings.Repeat("{{>card}}", count)), dir)
+		})
 	}
 }
