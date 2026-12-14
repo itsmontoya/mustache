@@ -80,7 +80,9 @@ var bp = newBufferPool(32)
 
 //var bp = newPool()
 
-// Render is a one-shot render
+// Render is an unimplemented legacy helper.
+//
+// Deprecated: Use Parse and NewEncoder(w, tmpl).Encode(data).
 func Render(a, b, c interface{}) error {
 	return nil
 }
