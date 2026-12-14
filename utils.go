@@ -73,30 +73,75 @@ func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache 
 }
 
 func writeEscaped[T ~string | ~[]byte](buf *bytes.Buffer, in T) {
-	var start int
-	for i := 0; i < len(in); i++ {
-		var replacement string
-		switch in[i] {
-		case '\'':
-			replacement = "&#39;"
-		case '"':
-			replacement = "&#34;"
-		case '&':
-			replacement = "&#38;"
-		case '<':
-			replacement = "&#60;"
-		case '>':
-			replacement = "&#62;"
+	start, size := escapedSize(in)
+	if start == -1 {
+		switch value := interface{}(in).(type) {
+		case []byte:
+			buf.Write(value)
 		default:
-			continue
+			buf.WriteString(string(in))
 		}
 
-		buf.WriteString(string(in[start:i]))
-		buf.WriteString(replacement)
-		start = i + 1
+		return
 	}
 
-	buf.WriteString(string(in[start:]))
+	buf.Grow(size)
+	out := buf.AvailableBuffer()[:size]
+	switch value := interface{}(in).(type) {
+	case []byte:
+		copy(out, value)
+	default:
+		copy(out, string(in))
+	}
+
+	// Expand backward so input borrowed from the buffer can overlap the output.
+	end := size
+	for i := len(in) - 1; i >= start; i-- {
+		replacement := escapedByte(out[i])
+		switch replacement {
+		case "":
+			end--
+			out[end] = out[i]
+		default:
+			end -= len(replacement)
+			copy(out[end:], replacement)
+		}
+	}
+
+	buf.Write(out)
+}
+
+func escapedSize[T ~string | ~[]byte](in T) (start, size int) {
+	start, size = -1, len(in)
+	for i := 0; i < len(in); i++ {
+		switch in[i] {
+		case '\'', '"', '&', '<', '>':
+			if start == -1 {
+				start = i
+			}
+
+			size += 4
+		}
+	}
+
+	return start, size
+}
+
+func escapedByte(b byte) (out string) {
+	switch b {
+	case '\'':
+		return "&#39;"
+	case '"':
+		return "&#34;"
+	case '&':
+		return "&#38;"
+	case '<':
+		return "&#60;"
+	case '>':
+		return "&#62;"
+	default:
+		return ""
+	}
 }
 
 func getValueBytes(value interface{}, dst []byte) (b []byte, ok, invalid bool) {

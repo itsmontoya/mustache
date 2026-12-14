@@ -152,6 +152,8 @@ func Test_writeEscaped(t *testing.T) {
 		{name: "unicode", in: "こんにちは <世界>", want: "こんにちは &#60;世界&#62;"},
 		{name: "other punctuation", in: "`!=+{}[]", want: "`!=+{}[]"},
 		{name: "binary", in: "\x00\xff<\x80", want: "\x00\xff&#60;\x80"},
+		{name: "dense", in: strings.Repeat("<&>", 128), want: strings.Repeat("&#60;&#38;&#62;", 128)},
+		{name: "sparse", in: strings.Repeat("a", 4096) + "<", want: strings.Repeat("a", 4096) + "&#60;"},
 	}
 
 	for _, tt := range tests {
@@ -174,5 +176,53 @@ func Test_writeEscaped(t *testing.T) {
 				t.Fatal("input bytes changed")
 			}
 		})
+	}
+}
+
+func Test_writeEscapedOverlappingBuffer(t *testing.T) {
+	for _, capacity := range []int{32, 1024} {
+		var buf bytes.Buffer
+		buf.Grow(capacity)
+		buf.WriteString("prefix:")
+		in := append(buf.AvailableBuffer(), "a<&>z"...)
+		writeEscaped(&buf, in)
+		if got, want := buf.String(), "prefix:a&#60;&#38;&#62;z"; got != want {
+			t.Errorf("overlapping input = %q, want %q", got, want)
+		}
+	}
+}
+
+func BenchmarkEscaping(b *testing.B) {
+	var tests = []struct {
+		name string
+		in   string
+		want string
+	}{
+		{name: "Plain", in: strings.Repeat("text ", 128), want: strings.Repeat("text ", 128)},
+		{name: "Sparse", in: strings.Repeat("text ", 128) + "<", want: strings.Repeat("text ", 128) + "&#60;"},
+		{name: "Dense", in: strings.Repeat("<&>", 128), want: strings.Repeat("&#60;&#38;&#62;", 128)},
+	}
+
+	for _, tt := range tests {
+		b.Run(tt.name, func(b *testing.B) {
+			b.Run("String", func(b *testing.B) { benchmarkEscaping(b, tt.in, tt.want) })
+			b.Run("Bytes", func(b *testing.B) { benchmarkEscaping(b, []byte(tt.in), tt.want) })
+		})
+	}
+}
+
+func benchmarkEscaping[T ~string | ~[]byte](b *testing.B, in T, want string) {
+	var buf bytes.Buffer
+	writeEscaped(&buf, in)
+	if buf.String() != want {
+		b.Fatal("incorrect escaping")
+	}
+
+	b.ReportAllocs()
+	b.SetBytes(int64(len(in)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		buf.Reset()
+		writeEscaped(&buf, in)
 	}
 }
