@@ -4,6 +4,6 @@ package mustache
 type Float32Slice []float32
 
 // Values wraps the slice elements as scalar template data.
-func (s Float32Slice) Values() (out []Aficionado) {
+func (s Float32Slice) Values() (out []Marshaler) {
 	return wrapValues(s)
 }

@@ -300,13 +300,13 @@ func Test_Encoder_EncodeErrors(t *testing.T) {
 	}{
 		{name: "unsupported root", src: "before", data: make(chan int), err: ErrUnsupportedType},
 		{name: "unsupported list item", src: "before{{#.}}{{.}}{{/.}}", data: []interface{}{make(chan int)}, err: ErrUnsupportedType},
-		{name: "nil provider", src: "before{{#.}}item{{/.}}after", data: []Aficionado{nil}, err: ErrUnsupportedType},
+		{name: "nil provider", src: "before{{#.}}item{{/.}}after", data: []Marshaler{nil}, err: ErrUnsupportedType},
 		{name: "map value", src: "before{{value}}after", data: InterfaceMap{"value": struct{}{}}, err: ErrUnsupportedType},
-		{name: "root list section", src: "before{{#items}}bad{{/items}}", data: []Aficionado{}, err: ErrUnsupportedType},
+		{name: "root list section", src: "before{{#items}}bad{{/items}}", data: []Marshaler{}, err: ErrUnsupportedType},
 		{name: "nil root section", src: "before{{#items}}bad{{/items}}", err: ErrUnsupportedType},
-		{name: "provider", src: "before", data: failingAficionado{err: providerErr}, err: providerErr},
-		{name: "first list provider", src: "before{{#.}}item{{/.}}after", data: []Aficionado{failingAficionado{err: providerErr}, StringMap{}}, err: providerErr},
-		{name: "nested list provider", src: "before{{#items}}item{{/items}}after", data: InterfaceMap{"items": []Aficionado{failingAficionado{err: providerErr}, StringMap{}}}, err: providerErr},
+		{name: "provider", src: "before", data: failingMarshaler{err: providerErr}, err: providerErr},
+		{name: "first list provider", src: "before{{#.}}item{{/.}}after", data: []Marshaler{failingMarshaler{err: providerErr}, StringMap{}}, err: providerErr},
+		{name: "nested list provider", src: "before{{#items}}item{{/items}}after", data: InterfaceMap{"items": []Marshaler{failingMarshaler{err: providerErr}, StringMap{}}}, err: providerErr},
 	}
 
 	for _, tt := range tests {
@@ -541,7 +541,7 @@ func BenchmarkEncoderReflection(b *testing.B) {
 	value := person{Name: "Gopher", Count: 42}
 	var (
 		people    = make([]person, 100)
-		providers = make([]Aficionado, 100)
+		providers = make([]Marshaler, 100)
 	)
 
 	for i := range people {

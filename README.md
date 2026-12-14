@@ -79,7 +79,7 @@ Reuse an encoder for sequential calls with the same or different parsed template
 | `{{.}}` | Reads the current scalar, including scalar root data and list elements. |
 | `{{>card.mustache}}` | Includes a partial file loaded during parsing. |
 
-Variable names accept ASCII letters, digits, underscores, and periods. Reflection resolves dotted paths through structs and maps, preferring an exact field or map key before traversal. An `Aficionado` receives the requested key literally and controls its own lookups. Spaces, tabs, and newlines may surround tag names.
+Variable names accept ASCII letters, digits, underscores, and periods. Reflection resolves dotted paths through structs and maps, preferring an exact field or map key before traversal. A `Marshaler` receives the requested key literally and controls its own lookups. Spaces, tabs, and newlines may surround tag names.
 
 ### Sections and lists
 
@@ -135,20 +135,20 @@ Partial paths may contain letters, digits, underscores, periods, and forward sla
 
 ## Supported data
 
-Data that implements `Aficionado` uses that provider directly. Every other type uses reflection metadata cached by the parsed template and shared safely across its encoders. The cache stores type descriptions, exported field indexes, and converted map lookup keys; it does not retain rendered data instances. Reuse parsed templates to amortize metadata construction.
+Data that implements `Marshaler` uses that provider directly. Every other type uses reflection metadata cached by the parsed template and shared safely across its encoders. The cache stores type descriptions, exported field indexes, and converted map lookup keys; it does not retain rendered data instances. Reuse parsed templates to amortize metadata construction.
 
 | Data | Use |
 | --- | --- |
-| `Aficionado` | Supply data directly, with priority over reflection at roots and inside sections and lists. |
+| `Marshaler` | Supply data directly, with priority over reflection at roots and inside sections and lists. |
 | Structs | Look up exported fields by their exact names or `mustache` tags. |
 | Maps | Look up string, named-string, interface-held string, boolean, or numeric keys. Keys are converted from tag text to the map's key type. |
 | Slices and arrays | Iterate elements with a list section, including typed structs, pointers, scalars, providers, and mixed interface values. |
 | Strings, booleans, integers, unsigned integers, `uintptr`, floats, and complex numbers | Render a root scalar with `{{.}}`, or interpolate a selected field or map value. Named types are supported. |
-| Pointers and interfaces | Follow the contained value, stopping when a value implements `Aficionado`. Nil values produce no interpolated text. |
+| Pointers and interfaces | Follow the contained value, stopping when a value implements `Marshaler`. Nil values produce no interpolated text. |
 
 A byte slice, including a named byte slice, is emitted as text when interpolated and as numeric bytes when iterated. Other collections, structs, and maps are data contexts rather than scalar text: access their fields or use sections instead of interpolating the object itself. String formatting methods are not invoked automatically. Functions, channels, and unsafe pointers return `ErrUnsupportedType` when used. Pointer/interface cycles are detected. Unused field values are not evaluated. Map keys without a supported textual conversion cannot be selected by name, and all tag names remain subject to the syntax above.
 
-For reflected sections, false, nil, empty strings, and empty collections skip the body. Numeric zero and non-nil structs are truthy. A true boolean retains the current data; other nonempty scalar/object sections use the selected value. Arrays and slices iterate directly without allocating provider slices. Inverted sections retain the parent data when their value is empty or missing. Nil list elements supply an empty context; a nil `Aficionado` interface element still returns `ErrUnsupportedType`. Providers control their own receiver behavior, including typed nil receivers.
+For reflected sections, false, nil, empty strings, and empty collections skip the body. Numeric zero and non-nil structs are truthy. A true boolean retains the current data; other nonempty scalar/object sections use the selected value. Arrays and slices iterate directly without allocating provider slices. Inverted sections retain the parent data when their value is empty or missing. Nil list elements supply an empty context; a nil `Marshaler` interface element still returns `ErrUnsupportedType`. Providers control their own receiver behavior, including typed nil receivers.
 
 ### Struct fields
 
@@ -163,7 +163,7 @@ type User struct {
 
 `{{name}}` selects `Name`; `{{Name}}` and `{{Secret}}` select nothing. Unexported fields are hidden. Embedded fields follow Go's promoted-field visibility; naming or excluding an embedded field with a tag prevents its children from being promoted. Duplicate tag names are treated as ambiguous and hidden. Nested objects are available through sections or dotted paths such as `{{User.Name}}`; dotted traversal stops at providers, which should be entered with a section.
 
-The existing map wrappers (`StringMap`, `BytesMap`, and `InterfaceMap`) remain providers with exact-key lookups. The exported slice adapters (`StringSlice`, `ByteSlice`, `IntSlice`, `Int32Slice`, `Int64Slice`, `Float32Slice`, and `Float64Slice`) still expose `Values()` to convert a slice to `[]Aficionado`. Conversion is unnecessary for ordinary reflected lists. Providers retain the direct callback formatting path; reflection map lookups have additional costs, detailed in the [reflection measurements](benchmarks/REFLECTION.md).
+The existing map wrappers (`StringMap`, `BytesMap`, and `InterfaceMap`) remain providers with exact-key lookups. The exported slice adapters (`StringSlice`, `ByteSlice`, `IntSlice`, `Int32Slice`, `Int64Slice`, `Float32Slice`, and `Float64Slice`) still expose `Values()` to convert a slice to `[]Marshaler`. Conversion is unnecessary for ordinary reflected lists. Providers retain the direct callback formatting path; reflection map lookups have additional costs, detailed in the [reflection measurements](benchmarks/REFLECTION.md).
 
 ### Using the reflection path
 
@@ -198,7 +198,7 @@ if err = enc.Encode(tmpl, &data); err != nil {
 fmt.Println(out.String()) // [Go][Mustache]
 ```
 
-The pointer root, tagged struct fields, and typed list all use reflection. If a selected object implements `Aficionado`, its provider takes precedence when entered as a section or list element. Dotted paths stop at providers; use a section to invoke one.
+The pointer root, tagged struct fields, and typed list all use reflection. If a selected object implements `Marshaler`, its provider takes precedence when entered as a section or list element. Dotted paths stop at providers; use a section to invoke one.
 
 Metadata is built lazily for the types and keys encountered during rendering. The cache belongs to the parsed template, is shared with sections and partials, and supports concurrent use by separate encoders. Reusing a template avoids rebuilding metadata; each render still reads the current data, so sequential changes to field or map values are visible. Cache entries retain types and lookup keys until the template is collected, never rendered data instances. Callers must synchronize concurrent data mutations.
 
@@ -206,7 +206,9 @@ Reflection uses standard Go APIs without unsafe access. Struct fields and typed 
 
 ### Custom data providers
 
-Implement `Aficionado.MarshalMustache` and return the result of `Renderer.ForEach`. The callback resolves each key requested by the template:
+The provider interface is now named `Marshaler` (formerly `Aficionado`), following Go's `encoding/json` naming convention. Update explicit type references, including `[]Aficionado`, to `Marshaler` and `[]Marshaler`. The method remains `MarshalMustache(*Renderer) error`, so existing provider implementations need no method changes.
+
+Implement `Marshaler.MarshalMustache` and return the result of `Renderer.ForEach`. The callback resolves each key requested by the template:
 
 ```go
 // User supplies a name to templates.
@@ -236,7 +238,7 @@ Pass a template containing `{{name}}` and `User{Name: "Gopher"}` to `Encoder.Enc
 - Comments, delimiter changes, lambdas, and the `{{&name}}` unescaped form are unsupported. Use triple braces for unescaped values.
 - Map providers use exact keys. Reflected objects support dotted traversal. Section bodies receive the selected section value without a parent-context lookup stack.
 - Parser validation is incomplete: some unfinished tags and mismatched section names may be accepted.
-- `ErrUnsupportedType` identifies unsupported data, including `[]Aficionado{nil}`, and `ErrInvalidSyntax` identifies parser failures. Missing or invalid partial files match `ErrInvalidSyntax` through `errors.Is`.
+- `ErrUnsupportedType` identifies unsupported data, including `[]Marshaler{nil}`, and `ErrInvalidSyntax` identifies parser failures. Missing or invalid partial files match `ErrInvalidSyntax` through `errors.Is`.
 
 ## Migrating from callback rendering
 

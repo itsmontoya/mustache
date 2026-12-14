@@ -21,8 +21,8 @@ func Test_Renderer_ForEach(t *testing.T) {
 		{name: "missing section", src: "{{#show}}hidden{{/show}}", data: InterfaceMap{}},
 		{name: "invalid section", src: "{{#show}}hidden{{/show}}", data: InterfaceMap{"show": make(chan int)}, err: ErrUnsupportedType},
 		{name: "slice section", src: "{{#items}}{{.}},{{/items}}", data: InterfaceMap{"items": []string{"a", "b"}}, want: "a,b,"},
-		{name: "section provider error", src: "{{#item}}hidden{{/item}}", data: InterfaceMap{"item": failingAficionado{err: providerErr}}, err: providerErr},
-		{name: "list provider error", src: "{{#items}}hidden{{/items}}", data: InterfaceMap{"items": []Aficionado{failingAficionado{err: providerErr}}}, err: providerErr},
+		{name: "section provider error", src: "{{#item}}hidden{{/item}}", data: InterfaceMap{"item": failingMarshaler{err: providerErr}}, err: providerErr},
+		{name: "list provider error", src: "{{#items}}hidden{{/items}}", data: InterfaceMap{"items": []Marshaler{failingMarshaler{err: providerErr}}}, err: providerErr},
 		{name: "dot section", src: "{{#.}}present{{/.}}", data: InterfaceMap{}, want: "present"},
 		{name: "false inverted", src: "{{^show}}{{name}}{{/show}}", data: InterfaceMap{"show": false, "name": "Panda"}, want: "Panda"},
 		{name: "true inverted", src: "{{^show}}hidden{{/show}}", data: InterfaceMap{"show": true}},
@@ -82,17 +82,17 @@ func Test_Renderer_render(t *testing.T) {
 	var tests = []struct {
 		name string
 		src  string
-		as   []Aficionado
+		as   []Marshaler
 		want string
 		err  error
 	}{
 		{name: "values without context", src: "a{{name}}b", want: "ab"},
-		{name: "list", src: "{{#.}}{{name}}{{/.}}", as: []Aficionado{StringMap{"name": "a"}, StringMap{"name": "b"}}, want: "ab"},
-		{name: "named list section", src: "{{#items}}hidden{{/items}}", as: []Aficionado{}, err: ErrUnsupportedType},
+		{name: "list", src: "{{#.}}{{name}}{{/.}}", as: []Marshaler{StringMap{"name": "a"}, StringMap{"name": "b"}}, want: "ab"},
+		{name: "named list section", src: "{{#items}}hidden{{/items}}", as: []Marshaler{}, err: ErrUnsupportedType},
 		{name: "inverted nil", src: "{{^.}}empty{{/.}}", want: "empty"},
-		{name: "inverted empty", src: "{{^.}}empty{{/.}}", as: []Aficionado{}, want: "empty"},
-		{name: "inverted full", src: "{{^.}}hidden{{/.}}", as: []Aficionado{StringMap{}}},
-		{name: "named inverted list", src: "{{^items}}hidden{{/items}}", as: []Aficionado{}, err: ErrUnsupportedType},
+		{name: "inverted empty", src: "{{^.}}empty{{/.}}", as: []Marshaler{}, want: "empty"},
+		{name: "inverted full", src: "{{^.}}hidden{{/.}}", as: []Marshaler{StringMap{}}},
+		{name: "named inverted list", src: "{{^items}}hidden{{/items}}", as: []Marshaler{}, err: ErrUnsupportedType},
 	}
 
 	for _, tt := range tests {

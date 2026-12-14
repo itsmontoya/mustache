@@ -4,6 +4,6 @@ package mustache
 type Int64Slice []int64
 
 // Values wraps the slice elements as scalar template data.
-func (s Int64Slice) Values() (out []Aficionado) {
+func (s Int64Slice) Values() (out []Marshaler) {
 	return wrapValues(s)
 }

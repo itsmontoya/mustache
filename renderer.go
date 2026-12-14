@@ -8,7 +8,7 @@ import (
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
-func newRenderer(t *Template, a Aficionado) (out *Renderer) {
+func newRenderer(t *Template, a Marshaler) (out *Renderer) {
 	out = new(Renderer)
 	out.t = &t.tree
 	out.a = a
@@ -17,10 +17,10 @@ func newRenderer(t *Template, a Aficionado) (out *Renderer) {
 	return out
 }
 
-// Renderer resolves template keys through an Aficionado provider or cached reflection.
+// Renderer resolves template keys through a Marshaler provider or cached reflection.
 type Renderer struct {
 	t     *syntax.Template
-	a     Aficionado
+	a     Marshaler
 	value data.Value
 	cache *data.Cache
 
