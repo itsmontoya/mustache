@@ -115,22 +115,153 @@ func parseTagKey(raw []byte, allowSlash, allowStar bool) (key string, ok bool) {
 	return string(trimmed), true
 }
 
-func standaloneLineEnd(source []byte, tagEnd int) (nextPos int, ok bool) {
+func standaloneLineEnd(source []byte, tagEnd int) (nextPos int, newline string, ok bool) {
 	afterWS := skipHorizontalWhitespace(source, tagEnd)
 	if afterWS == len(source) {
-		return afterWS, true
+		return afterWS, "", true
 	}
 
 	switch source[afterWS] {
 	case '\n':
-		return afterWS + 1, true
+		return afterWS + 1, "\n", true
 	case '\r':
 		if afterWS+1 < len(source) && source[afterWS+1] == '\n' {
-			return afterWS + 2, true
+			return afterWS + 2, "\r\n", true
 		}
 	}
 
-	return 0, false
+	return 0, "", false
+}
+
+func isTripleMustacheAt(source, openDelim, closeDelim []byte, tagStart int) (ok bool) {
+	return len(openDelim) == 2 && openDelim[0] == '{' && openDelim[1] == '{' &&
+		len(closeDelim) == 2 && closeDelim[0] == '}' && closeDelim[1] == '}' &&
+		tagStart+2 < len(source) && source[tagStart+2] == '{'
+}
+
+func blockIndentation(src []byte) (indent string, hasContent bool) {
+	if len(src) == 0 {
+		return "", false
+	}
+
+	var (
+		prefix []byte
+		set    bool
+	)
+
+	for i := 0; i < len(src); {
+		lineEnd := bytes.IndexByte(src[i:], '\n')
+		var line []byte
+		switch {
+		case lineEnd < 0:
+			line = src[i:]
+			i = len(src)
+		default:
+			line = src[i : i+lineEnd]
+			i += lineEnd + 1
+		}
+
+		wsEnd := skipHorizontalWhitespace(line, 0)
+		// Ignore empty and whitespace-only lines when finding intrinsic indentation.
+		if wsEnd == len(line) || (wsEnd == len(line)-1 && line[wsEnd] == '\r') {
+			continue
+		}
+
+		hasContent = true
+		ws := line[:wsEnd]
+		if !set {
+			prefix = ws
+			set = true
+			continue
+		}
+
+		prefix = commonWhitespacePrefix(prefix, ws)
+		if len(prefix) == 0 {
+			return "", true
+		}
+	}
+
+	if !hasContent || len(prefix) == 0 {
+		return "", hasContent
+	}
+
+	return string(prefix), true
+}
+
+func commonWhitespacePrefix(a, b []byte) (out []byte) {
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+
+	for i := 0; i < n; i++ {
+		if a[i] != b[i] {
+			return a[:i]
+		}
+	}
+
+	return a[:n]
+}
+
+func stripBlockIndentation(src []byte, indent string) (out []byte) {
+	if len(indent) == 0 {
+		return src
+	}
+
+	out = make([]byte, 0, len(src))
+	for i := 0; i < len(src); {
+		rel := bytes.IndexByte(src[i:], '\n')
+		var lineEnd int
+		switch {
+		case rel < 0:
+			lineEnd = len(src)
+		default:
+			lineEnd = i + rel + 1
+		}
+
+		line := src[i:lineEnd]
+		strip := 0
+		for strip < len(indent) && strip < len(line) && line[strip] == indent[strip] {
+			strip++
+		}
+
+		out = append(out, line[strip:]...)
+		i = lineEnd
+	}
+
+	return out
+}
+
+func extractBlockOverrides(tokens []Token) (out map[string]*Template) {
+	for i := range tokens {
+		if tokens[i].Kind == KindBlock {
+			if out == nil {
+				out = make(map[string]*Template)
+			}
+
+			out[tokens[i].Key] = tokens[i].Template
+		}
+	}
+
+	return out
+}
+
+func matchCloseKey(frame *sectionFrame, raw []byte) (ok bool) {
+	var key string
+	switch {
+	case frame.kind == KindParent && frame.dynamic:
+		if len(raw) == 0 || raw[0] != '*' {
+			return false
+		}
+
+		key, ok = parseTagKey(raw[1:], false, true)
+	case frame.kind == KindParent:
+		key, ok = parseTagKey(raw, true, false)
+	default:
+		key, ok = parseTagKey(raw, false, false)
+	}
+
+	return ok && frame.key == key
 }
 
 func isChar(b byte) (out bool) {

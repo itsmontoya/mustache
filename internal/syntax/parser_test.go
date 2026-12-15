@@ -79,6 +79,23 @@ func TestParse(t *testing.T) {
 			source: "{{>*foo.*bar}}",
 			tokens: []Token{{Kind: KindPartial, Path: true, Dynamic: true, Standalone: true, Key: "foo.*bar"}},
 		},
+		{
+			name:   "inline block",
+			source: "{{$title}}default{{/title}}",
+			tokens: []Token{{Kind: KindBlock, Key: "title", Template: &Template{Source: []byte("{{$title}}default{{/title}}"), Tokens: []Token{{Kind: KindText, Start: 10, End: 17}}}}},
+		},
+		{
+			name:   "dynamic parent",
+			source: "{{<*parent}}{{$a}}hi{{/a}}{{/*parent}}",
+			tokens: []Token{{
+				Kind:    KindParent,
+				Dynamic: true,
+				Key:     "parent",
+				Blocks: map[string]*Template{
+					"a": {Source: []byte("{{<*parent}}{{$a}}hi{{/a}}{{/*parent}}"), Tokens: []Token{{Kind: KindText, Start: 18, End: 20}}},
+				},
+			}},
+		},
 	}
 
 	for _, tt := range tests {
@@ -154,6 +171,7 @@ func TestParseMaxSectionDepth(t *testing.T) {
 		{name: "section at limit", open: "{{#x}}", depth: maxSectionDepth, valid: true},
 		{name: "section over limit", open: "{{#x}}", depth: maxSectionDepth + 1},
 		{name: "inverted over limit", open: "{{^x}}", depth: maxSectionDepth + 1},
+		{name: "block over limit", open: "{{$x}}", depth: maxSectionDepth + 1},
 	}
 
 	for _, tt := range tests {
@@ -357,6 +375,20 @@ func TestParseInvalidSyntax(t *testing.T) {
 		{name: "delimiter trailing space", src: "{{=a b = }} tail"},
 		{name: "delimiter leading space", src: "{{ =a b=}} tail"},
 		{name: "delimiter unclosed", src: "{{=a b tail"},
+		{name: "block empty", src: "{{$}} tail"},
+		{name: "block character", src: "{{$a!}}x{{/a}} tail"},
+		{name: "block missing end", src: "{{$a}}body"},
+		{name: "block mismatched end", src: "{{$a}}body{{/b}}"},
+		{name: "parent empty", src: "{{<}} tail"},
+		{name: "parent character", src: "{{<a!}}x{{/a}} tail"},
+		{name: "parent missing end", src: "{{<a}}body"},
+		{name: "parent mismatched end", src: "{{<a}}body{{/b}}"},
+		{name: "dynamic parent empty", src: "{{<*}}{{/*}}"},
+		{name: "dynamic parent blank", src: "{{< * }}{{/*}}"},
+		{name: "dynamic parent slash", src: "{{<*a/b}}{{/*a/b}}"},
+		{name: "dynamic parent missing star close", src: "{{<*a}}body{{/a}}"},
+		{name: "static parent unexpected star close", src: "{{<a>}}body{{/*a}}"},
+		{name: "static parent unexpected star close two", src: "{{<a}}body{{/*a}}"},
 	}
 
 	for _, tt := range tests {

@@ -43,6 +43,10 @@ func (r *Renderer) renderWithParents(get func(string) interface{}, parents []con
 			err = r.processInvertedSection(tkn, get, parents)
 		case syntax.KindPartial:
 			err = r.processPartial(tkn, get, parents)
+		case syntax.KindBlock:
+			err = r.processBlock(tkn, parents)
+		case syntax.KindParent:
+			err = r.processParent(tkn, get, parents)
 		}
 
 		if err != nil {
@@ -863,37 +867,60 @@ func (r *Renderer) processPartial(tkn *syntax.Token, get func(string) interface{
 		return fmt.Errorf("render partial: max recursion depth (%d) exceeded: %w", maxPartialDepth, ErrInvalidSyntax)
 	}
 
-	child := tkn.Template
-	if tkn.Dynamic {
-		var (
-			name string
-			ok   bool
-		)
-
-		if name, ok, err = r.resolveDynamicPartialName(tkn, get, parents); err != nil {
-			return err
-		}
-
-		if !ok {
-			return nil
-		}
-
-		if child, ok, err = r.state.tmpl.loadDynamicPartial(name); err != nil {
-			return err
-		}
-
-		if !ok {
-			return nil
-		}
+	child, ok, err := r.resolvePartialTemplate(tkn, get, parents)
+	if err != nil || !ok {
+		return err
 	}
 
-	if r.state.indent == "" && tkn.Indent == "" {
-		next := r.state
-		next.partialDepth++
-		return r.renderContextWithState(child, parents, next)
+	return r.renderChildTemplate(child, tkn, parents, r.state)
+}
+
+func (r *Renderer) processBlock(tkn *syntax.Token, parents []contextFrame) (err error) {
+	if r.state.partialDepth >= maxPartialDepth {
+		return fmt.Errorf("render block: max recursion depth (%d) exceeded: %w", maxPartialDepth, ErrInvalidSyntax)
 	}
 
-	return r.processIndentedPartial(child, tkn, parents)
+	tmpl := tkn.Template
+	if override, ok := r.state.blocks.lookup(tkn.Key); ok {
+		tmpl = override
+	}
+
+	return r.renderChildTemplate(tmpl, tkn, parents, r.state)
+}
+
+func (r *Renderer) processParent(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
+	if r.state.partialDepth >= maxPartialDepth {
+		return fmt.Errorf("render parent: max recursion depth (%d) exceeded: %w", maxPartialDepth, ErrInvalidSyntax)
+	}
+
+	parentTmpl, ok, err := r.resolvePartialTemplate(tkn, get, parents)
+	if err != nil || !ok {
+		return err
+	}
+
+	next := r.state
+	if len(tkn.Blocks) > 0 {
+		scope := blockScope{
+			overrides: tkn.Blocks,
+			parent:    r.state.blocks,
+		}
+		next.blocks = &scope
+	}
+
+	return r.renderChildTemplate(parentTmpl, tkn, parents, next)
+}
+
+func (r *Renderer) resolvePartialTemplate(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (child *syntax.Template, ok bool, err error) {
+	if !tkn.Dynamic {
+		return tkn.Template, tkn.Template != nil, nil
+	}
+
+	var name string
+	if name, ok, err = r.resolveDynamicPartialName(tkn, get, parents); err != nil || !ok {
+		return nil, false, err
+	}
+
+	return r.state.tmpl.loadDynamicPartial(name)
 }
 
 func (r *Renderer) resolveDynamicPartialName(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (name string, ok bool, err error) {
@@ -1015,30 +1042,73 @@ func (r *Renderer) extractDynamicName(v data.Value) (name string, ok bool, err e
 	return "", false, nil
 }
 
-func (r *Renderer) processIndentedPartial(child *syntax.Template, tkn *syntax.Token, parents []contextFrame) (err error) {
+func (r *Renderer) renderChildTemplate(child *syntax.Template, tkn *syntax.Token, parents []contextFrame, next renderState) (err error) {
+	if child == nil {
+		return nil
+	}
+
+	next.partialDepth++
+	if r.state.indent == "" && tkn.Indent == "" {
+		startLen := r.buf.Len()
+		if err = r.renderContextWithState(child, parents, next); err != nil {
+			return err
+		}
+
+		r.renderBlockCloseNewline(tkn, startLen)
+		return nil
+	}
+
 	if r.state.indent != "" && !tkn.Standalone {
 		r.emitLineIndent()
-		next := r.state
 		next.indent = ""
 		next.lineStart = nil
-		next.partialDepth++
-		return r.renderContextWithState(child, parents, next)
+		startLen := r.buf.Len()
+		if err = r.renderContextWithState(child, parents, next); err != nil {
+			return err
+		}
+
+		if r.renderBlockCloseNewline(tkn, startLen) || tkn.CloseStandalone {
+			*r.state.lineStart = true
+		}
+
+		return nil
 	}
 
 	lineStart := true
-	next := r.state
 	next.indent = r.state.indent + tkn.Indent
 	next.lineStart = &lineStart
-	next.partialDepth++
+	startLen := r.buf.Len()
 	if err = r.renderContextWithState(child, parents, next); err != nil {
 		return err
 	}
 
+	if r.renderBlockCloseNewline(tkn, startLen) {
+		lineStart = true
+	}
+
 	if r.state.indent != "" {
-		*r.state.lineStart = true
+		switch {
+		case tkn.Kind == syntax.KindPartial || tkn.CloseStandalone:
+			*r.state.lineStart = true
+		default:
+			*r.state.lineStart = lineStart
+		}
 	}
 
 	return nil
+}
+
+func (r *Renderer) renderBlockCloseNewline(tkn *syntax.Token, startLen int) (appended bool) {
+	if tkn.Kind != syntax.KindBlock || !tkn.CloseStandalone || tkn.CloseNewline == "" {
+		return false
+	}
+
+	if r.buf.Len() <= startLen || r.buf.Bytes()[r.buf.Len()-1] == '\n' {
+		return false
+	}
+
+	r.buf.WriteString(tkn.CloseNewline)
+	return true
 }
 
 func (r *Renderer) processLambdaSection(tkn *syntax.Token, val interface{}, parents []contextFrame) (err error) {

@@ -879,3 +879,166 @@ func TestDynamicPartials(t *testing.T) {
 		}
 	})
 }
+
+func TestInheritanceEdgeCases(t *testing.T) {
+	t.Run("in-memory inheritance and dynamic parents", func(t *testing.T) {
+		partials := map[string][]byte{
+			"base":          []byte("Hi,\n  {{$body}}default{{/body}}\n"),
+			"empty-slot":    []byte("Hi,\n  {{$body}}{{/body}}\n"),
+			"crlf-slot":     []byte("Hi,\r\n  {{$body}}{{/body}}\r\n"),
+			"eof-slot":      []byte("Hi,\n  {{$body}}{{/body}}"),
+			"sub/card":      []byte("[{{$val}}none{{/val}}]"),
+			"delim":         []byte("{{value}}|{{$x}}d{{/x}}"),
+			"self-parent":   []byte("{{<self-parent}}{{/self-parent}}"),
+			"self-block":    []byte("{{$a}}x{{/a}}"),
+			"parent-ind":    []byte("A\n  {{$inner}}\n    default\n  {{/inner}}\nB\n"),
+			"nested-parent": []byte("{{<base}}{{$body}}from nested{{/body}}{{/base}}"),
+		}
+
+		var tests = []struct {
+			name    string
+			src     string
+			data    interface{}
+			want    string
+			wantErr error
+		}{
+			{
+				name: "empty block overrides default",
+				src:  "{{<base}}{{$body}}{{/body}}{{/base}}",
+				want: "Hi,\n  \n",
+			},
+			{
+				name: "empty standalone block removes line",
+				src:  "{{<empty-slot}}{{/empty-slot}}",
+				want: "Hi,\n",
+			},
+			{
+				name: "standalone block with CRLF line ending",
+				src:  "{{<crlf-slot}}{{$body}}\none\r\ntwo{{/body}}\n{{/crlf-slot}}",
+				want: "Hi,\r\n  one\r\n  two\r\n",
+			},
+			{
+				name: "standalone block at EOF without newline",
+				src:  "{{<eof-slot}}{{$body}}\none\ntwo{{/body}}\n{{/eof-slot}}",
+				want: "Hi,\n  one\n  two",
+			},
+			{
+				name: "subpath parent name",
+				src:  "{{<sub/card}}{{$val}}ok{{/val}}{{/sub/card}}",
+				want: "[ok]",
+			},
+			{
+				name: "dynamic parent with override",
+				src:  "{{<*p}}{{$val}}dyn{{/val}}{{/*p}}",
+				data: StringMap{"p": "sub/card"},
+				want: "[dyn]",
+			},
+			{
+				name: "dynamic parent missing key",
+				src:  "a{{<*missing}}{{$val}}x{{/val}}{{/*missing}}b",
+				data: InterfaceMap{},
+				want: "ab",
+			},
+			{
+				name: "dynamic parent missing template",
+				src:  "a{{<*p}}{{$val}}x{{/val}}{{/*p}}b",
+				data: StringMap{"p": "unknown"},
+				want: "ab",
+			},
+			{
+				name: "dynamic parent dotted and standalone indented",
+				src:  "start\n  {{<*cfg.name}}\n  {{$body}}\n  line1\n  line2\n  {{/body}}\n  {{/*cfg.name}}\nend",
+				data: InterfaceMap{"cfg": InterfaceMap{"name": "empty-slot"}},
+				want: "start\n  Hi,\n    line1\n    line2\nend",
+			},
+			{
+				name: "indented parent wrapping standalone block",
+				src:  "  {{<parent-ind}}{{$inner}}\n\tone\n\ttwo\n{{/inner}}{{/parent-ind}}\n",
+				want: "  A\n      one\n      two\n  B\n",
+			},
+			{
+				name: "custom delimiters do not leak into parent and reparse inside block",
+				src:  "{{=<% %>=}}\n<%<delim%><%$x%>\n  <%={{ }}=%>\n  {{value}}\n{{/x}}{{/delim}}",
+				data: StringMap{"value": "ok"},
+				want: "ok|ok\n",
+			},
+			{
+				name: "inline parent inside indented parent indents first line only",
+				src:  "  {{<nested-parent}}{{/nested-parent}}\n",
+				want: "  Hi,\n  from nested\n",
+			},
+			{
+				name:    "infinite parent recursion",
+				src:     "{{<self-parent}}{{/self-parent}}",
+				wantErr: ErrInvalidSyntax,
+			},
+			{
+				name:    "self-referencing block recursion",
+				src:     "{{<self-block}}{{$a}}{{$a}}x{{/a}}{{/a}}{{/self-block}}",
+				wantErr: ErrInvalidSyntax,
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				tmpl, err := ParseWithPartials([]byte(tt.src), partials)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				var out bytes.Buffer
+				err = NewEncoder(&out).Encode(tmpl, tt.data)
+				if tt.wantErr != nil {
+					if !errors.Is(err, tt.wantErr) {
+						t.Fatalf("Encode = %v, want %v", err, tt.wantErr)
+					}
+
+					return
+				}
+
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if got := out.String(); got != tt.want {
+					t.Errorf("rendered %q, want %q", got, tt.want)
+				}
+			})
+		}
+	})
+
+	t.Run("file-based parent confinement", func(t *testing.T) {
+		outer := t.TempDir()
+		baseDir := filepath.Join(outer, "base")
+		subDir := filepath.Join(baseDir, "sub")
+		if err := os.MkdirAll(subDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(outer, "secret.mustache"), []byte("secret"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(subDir, "layout.mustache"), []byte("Hello, {{$who}}world{{/who}}!"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		tmpl, err := Parse([]byte("{{<sub/layout.mustache}}{{$who}}{{name}}{{/who}}{{/sub/layout.mustache}}"), baseDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var out bytes.Buffer
+		if err = NewEncoder(&out).Encode(tmpl, StringMap{"name": "Go"}); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, want := out.String(), "Hello, Go!"; got != want {
+			t.Errorf("rendered %q, want %q", got, want)
+		}
+
+		if _, err = Parse([]byte("{{<../secret.mustache}}{{/../secret.mustache}}"), baseDir); !errors.Is(err, ErrInvalidSyntax) {
+			t.Errorf("traversal parent Parse error = %v, want ErrInvalidSyntax", err)
+		}
+	})
+}

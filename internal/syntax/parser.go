@@ -117,9 +117,13 @@ func (p *parser) parseTag(tagStart int) (err error) {
 	case '!':
 		return p.parseComment(tagStart, sigilIdx+1)
 	case '#':
-		return p.parseSectionOpen(tagStart, sigilIdx+1, false)
+		return p.parseSectionOpen(tagStart, sigilIdx+1, KindSection)
 	case '^':
-		return p.parseSectionOpen(tagStart, sigilIdx+1, true)
+		return p.parseSectionOpen(tagStart, sigilIdx+1, KindInvertedSection)
+	case '$':
+		return p.parseSectionOpen(tagStart, sigilIdx+1, KindBlock)
+	case '<':
+		return p.parseParentOpen(tagStart, sigilIdx+1)
 	case '/':
 		return p.parseSectionClose(tagStart, sigilIdx+1)
 	case '>':
@@ -132,9 +136,7 @@ func (p *parser) parseTag(tagStart int) (err error) {
 }
 
 func (p *parser) isTripleMustache(tagStart int) (ok bool) {
-	return len(p.openDelim) == 2 && p.openDelim[0] == '{' && p.openDelim[1] == '{' &&
-		len(p.closeDelim) == 2 && p.closeDelim[0] == '}' && p.closeDelim[1] == '}' &&
-		tagStart+2 < len(p.source) && p.source[tagStart+2] == '{'
+	return isTripleMustacheAt(p.source, p.openDelim, p.closeDelim, tagStart)
 }
 
 func (p *parser) parseTripleMustache(tagStart int) (err error) {
@@ -180,7 +182,7 @@ func (p *parser) parseSetDelimiter(tagStart, afterOpen int) (err error) {
 	tagEnd := closeIdx + len(p.closeDelim)
 	p.openDelim = openDelim
 	p.closeDelim = closeDelim
-	p.handleStandalone(tagStart, tagEnd, false)
+	p.handleStandalone(tagStart, tagEnd, false, false)
 	return nil
 }
 
@@ -191,11 +193,11 @@ func (p *parser) parseComment(tagStart, bodyStart int) (err error) {
 	}
 
 	tagEnd := bodyStart + rel + len(p.closeDelim)
-	p.handleStandalone(tagStart, tagEnd, false)
+	p.handleStandalone(tagStart, tagEnd, false, false)
 	return nil
 }
 
-func (p *parser) parseSectionOpen(tagStart, bodyStart int, inverted bool) (err error) {
+func (p *parser) parseSectionOpen(tagStart, bodyStart int, kind TokenKind) (err error) {
 	key, tagEnd, ok := p.readTagKey(bodyStart, false)
 	if !ok {
 		return ErrInvalidSyntax
@@ -210,26 +212,77 @@ func (p *parser) parseSectionOpen(tagStart, bodyStart int, inverted bool) (err e
 		closeDelim string
 	)
 
-	if !inverted && (!bytes.Equal(p.openDelim, defaultOpenDelim) || !bytes.Equal(p.closeDelim, defaultCloseDelim)) {
+	if kind != KindInvertedSection && (!bytes.Equal(p.openDelim, defaultOpenDelim) || !bytes.Equal(p.closeDelim, defaultCloseDelim)) {
 		openDelim = string(p.openDelim)
 		closeDelim = string(p.closeDelim)
 	}
 
-	_, standalone := p.handleStandalone(tagStart, tagEnd, false)
+	indent, _, standalone := p.handleStandalone(tagStart, tagEnd, kind == KindBlock, kind == KindBlock)
+	sectionStart := tagEnd
+	if kind == KindBlock {
+		sectionStart = p.pos
+	}
+
 	p.stack = append(p.stack, sectionFrame{
+		kind:       kind,
 		key:        key,
-		inverted:   inverted,
 		standalone: standalone,
-		bodyStart:  tagEnd,
+		indent:     indent,
+		bodyStart:  sectionStart,
 		openDelim:  openDelim,
 		closeDelim: closeDelim,
 	})
 	return nil
 }
 
-func (p *parser) parseSectionClose(tagStart, bodyStart int) (err error) {
-	key, tagEnd, ok := p.readTagKey(bodyStart, false)
+func (p *parser) parseParentOpen(tagStart, bodyStart int) (err error) {
+	rel := indexDelim(p.source[bodyStart:], p.closeDelim)
+	if rel < 0 {
+		return ErrInvalidSyntax
+	}
+
+	tagEnd := bodyStart + rel + len(p.closeDelim)
+	raw := trimTagWhitespace(p.source[bodyStart : bodyStart+rel])
+	if len(raw) == 0 {
+		return ErrInvalidSyntax
+	}
+
+	var (
+		key     string
+		dynamic bool
+		ok      bool
+	)
+
+	switch raw[0] {
+	case '*':
+		dynamic = true
+		key, ok = parseTagKey(raw[1:], false, true)
+	default:
+		key, ok = parseTagKey(raw, true, false)
+	}
+
 	if !ok {
+		return ErrInvalidSyntax
+	}
+
+	if len(p.stack) >= maxSectionDepth {
+		return fmt.Errorf("parse parent %q: max nesting depth (%d) exceeded: %w", key, maxSectionDepth, ErrInvalidSyntax)
+	}
+
+	indent, _, standalone := p.handleStandalone(tagStart, tagEnd, true, true)
+	p.stack = append(p.stack, sectionFrame{
+		kind:       KindParent,
+		key:        key,
+		dynamic:    dynamic,
+		standalone: standalone,
+		indent:     indent,
+	})
+	return nil
+}
+
+func (p *parser) parseSectionClose(tagStart, bodyStart int) (err error) {
+	rel := indexDelim(p.source[bodyStart:], p.closeDelim)
+	if rel < 0 {
 		return ErrInvalidSyntax
 	}
 
@@ -238,39 +291,132 @@ func (p *parser) parseSectionClose(tagStart, bodyStart int) (err error) {
 		return ErrInvalidSyntax
 	}
 
+	tagEnd := bodyStart + rel + len(p.closeDelim)
+	raw := trimTagWhitespace(p.source[bodyStart : bodyStart+rel])
 	frame := &p.stack[n-1]
-	if frame.key != key {
+	if !matchCloseKey(frame, raw) {
 		return ErrInvalidSyntax
 	}
 
-	_, closeStandalone := p.handleStandalone(tagStart, tagEnd, false)
-	inverted := frame.inverted
-	standalone := frame.standalone
-	sectionStart := frame.bodyStart
-	openDelim := frame.openDelim
-	closeDelim := frame.closeDelim
-	tmpl := makeTemplate(p.source, frame.tokens)
+	allowMultiTag := frame.kind == KindBlock || frame.kind == KindParent
+	bodyEnd := tagStart
+	if frame.kind == KindBlock && frame.standalone && p.lineClean && p.isLineStandaloneFrom(tagEnd, allowMultiTag) {
+		bodyEnd = p.lineStart
+	}
+
+	_, closeNewline, closeStandalone := p.handleStandalone(tagStart, tagEnd, false, allowMultiTag)
+	closed := *frame
 	p.stack[n-1] = sectionFrame{}
 	p.stack = p.stack[:n-1]
 
-	tkn := Token{
-		Kind:            KindInvertedSection,
-		Key:             key,
-		Standalone:      standalone,
-		CloseStandalone: closeStandalone,
-		Template:        &tmpl,
-	}
-
-	if !inverted {
-		tkn.Kind = KindSection
-		tkn.Start = sectionStart
-		tkn.End = tagStart
-		tkn.OpenDelim = openDelim
-		tkn.CloseDelim = closeDelim
+	tkn, err := p.buildClosedToken(&closed, tagStart, bodyEnd, closeNewline, closeStandalone)
+	if err != nil {
+		return err
 	}
 
 	p.appendToken(tkn)
 	return nil
+}
+
+func (p *parser) buildClosedToken(frame *sectionFrame, tagStart, bodyEnd int, closeNewline string, closeStandalone bool) (tkn Token, err error) {
+	tmpl := makeTemplate(p.source, frame.tokens)
+	switch frame.kind {
+	case KindInvertedSection:
+		return Token{
+			Kind:            KindInvertedSection,
+			Key:             frame.key,
+			Standalone:      frame.standalone,
+			CloseStandalone: closeStandalone,
+			Template:        &tmpl,
+		}, nil
+	case KindSection:
+		return Token{
+			Kind:            KindSection,
+			Key:             frame.key,
+			Start:           frame.bodyStart,
+			End:             tagStart,
+			Standalone:      frame.standalone,
+			CloseStandalone: closeStandalone,
+			OpenDelim:       frame.openDelim,
+			CloseDelim:      frame.closeDelim,
+			Template:        &tmpl,
+		}, nil
+	case KindBlock:
+		return p.buildBlockToken(frame, tmpl, bodyEnd, closeNewline, closeStandalone)
+	case KindParent:
+		return p.buildParentToken(frame, closeStandalone)
+	default:
+		return tkn, ErrInvalidSyntax
+	}
+}
+
+func (p *parser) buildBlockToken(frame *sectionFrame, tmpl Template, bodyEnd int, closeNewline string, closeStandalone bool) (tkn Token, err error) {
+	indent := frame.indent
+	if frame.standalone && bodyEnd >= frame.bodyStart {
+		rawBody := p.source[frame.bodyStart:bodyEnd]
+		intrinsicIndent, hasContent := blockIndentation(rawBody)
+		if hasContent {
+			indent = intrinsicIndent
+			if intrinsicIndent != "" {
+				stripped := stripBlockIndentation(rawBody, intrinsicIndent)
+				if tmpl, err = p.reparseBlock(stripped, frame.openDelim, frame.closeDelim); err != nil {
+					return tkn, err
+				}
+			}
+		}
+	}
+
+	return Token{
+		Kind:            KindBlock,
+		Key:             frame.key,
+		Indent:          indent,
+		Standalone:      frame.standalone,
+		CloseStandalone: closeStandalone,
+		CloseNewline:    closeNewline,
+		Template:        &tmpl,
+	}, nil
+}
+
+func (p *parser) buildParentToken(frame *sectionFrame, closeStandalone bool) (tkn Token, err error) {
+	var parentTmpl *Template
+	if !frame.dynamic {
+		if p.partials == nil {
+			p.partials = newPartialCache(p.baseDir, p.sourceMap, p.inMemory)
+		}
+
+		if parentTmpl, err = p.partials.load(frame.key); err != nil {
+			return tkn, err
+		}
+	}
+
+	return Token{
+		Kind:            KindParent,
+		Key:             frame.key,
+		Path:            frame.dynamic && strings.Contains(frame.key, "."),
+		Dynamic:         frame.dynamic,
+		Indent:          frame.indent,
+		Standalone:      frame.standalone,
+		CloseStandalone: closeStandalone,
+		Template:        parentTmpl,
+		Blocks:          extractBlockOverrides(frame.tokens),
+	}, nil
+}
+
+func (p *parser) reparseBlock(source []byte, openDelim, closeDelim string) (out Template, err error) {
+	child := newParser(source, p.baseDir)
+	child.partials = p.partials
+	child.sourceMap = p.sourceMap
+	child.inMemory = p.inMemory
+	if openDelim != "" {
+		child.openDelim = []byte(openDelim)
+		child.closeDelim = []byte(closeDelim)
+	}
+
+	if err = child.parse(); err != nil {
+		return out, err
+	}
+
+	return makeTemplate(source, child.tokens), nil
 }
 
 func (p *parser) parsePartial(tagStart, bodyStart int) (err error) {
@@ -303,7 +449,7 @@ func (p *parser) parsePartial(tagStart, bodyStart int) (err error) {
 		return err
 	}
 
-	indent, standalone := p.handleStandalone(tagStart, tagEnd, true)
+	indent, _, standalone := p.handleStandalone(tagStart, tagEnd, true, false)
 	p.appendToken(Token{
 		Kind:       KindPartial,
 		Indent:     indent,
@@ -319,7 +465,7 @@ func (p *parser) parseDynamicPartial(tagStart, tagEnd int, raw []byte) (err erro
 		return ErrInvalidSyntax
 	}
 
-	indent, standalone := p.handleStandalone(tagStart, tagEnd, true)
+	indent, _, standalone := p.handleStandalone(tagStart, tagEnd, true, false)
 	p.appendToken(Token{
 		Kind:       KindPartial,
 		Path:       strings.Contains(key, "."),
@@ -383,29 +529,94 @@ func (p *parser) updateLineState(start, end int) {
 	}
 }
 
-func (p *parser) handleStandalone(tagStart, tagEnd int, recordIndent bool) (indent string, standalone bool) {
+func (p *parser) handleStandalone(tagStart, tagEnd int, recordIndent, allowMultiTag bool) (indent, newline string, standalone bool) {
 	if !p.lineClean {
 		p.lineClean = false
 		p.pos = tagEnd
-		return "", false
+		return "", "", false
 	}
 
-	nextPos, ok := standaloneLineEnd(p.source, tagEnd)
-	if !ok {
+	nextPos, nl, ok := standaloneLineEnd(p.source, tagEnd)
+	switch {
+	case ok:
+		if recordIndent && p.lineStart < tagStart {
+			indent = string(p.source[p.lineStart:tagStart])
+		}
+
+		p.trimLineIndent(tagStart)
+		p.pos = nextPos
+		p.lineStart = nextPos
+		p.lineClean = true
+		return indent, nl, true
+	case allowMultiTag && p.isRestOfLineStandalone(tagEnd):
+		if recordIndent && p.lineStart < tagStart {
+			indent = string(p.source[p.lineStart:tagStart])
+		}
+
+		p.trimLineIndent(tagStart)
+		p.pos = tagEnd
+		p.lineStart = tagEnd
+		p.lineClean = true
+		return indent, "", true
+	default:
 		p.lineClean = false
 		p.pos = tagEnd
-		return "", false
+		return "", "", false
+	}
+}
+
+func (p *parser) isLineStandaloneFrom(tagEnd int, allowMultiTag bool) (ok bool) {
+	if _, _, endOK := standaloneLineEnd(p.source, tagEnd); endOK {
+		return true
 	}
 
-	if recordIndent && p.lineStart < tagStart {
-		indent = string(p.source[p.lineStart:tagStart])
+	return allowMultiTag && p.isRestOfLineStandalone(tagEnd)
+}
+
+func (p *parser) isRestOfLineStandalone(pos int) (ok bool) {
+	for pos < len(p.source) {
+		pos = skipHorizontalWhitespace(p.source, pos)
+		if pos == len(p.source) || p.source[pos] == '\n' {
+			return true
+		}
+
+		if p.source[pos] == '\r' && pos+1 < len(p.source) && p.source[pos+1] == '\n' {
+			return true
+		}
+
+		if !bytes.HasPrefix(p.source[pos:], p.openDelim) || isTripleMustacheAt(p.source, p.openDelim, p.closeDelim, pos) {
+			return false
+		}
+
+		afterOpen := pos + len(p.openDelim)
+		if afterOpen >= len(p.source) {
+			return false
+		}
+
+		sigilIdx := skipTagWhitespace(p.source, afterOpen)
+		if sigilIdx >= len(p.source) || bytes.IndexByte(p.source[afterOpen:sigilIdx], '\n') >= 0 {
+			return false
+		}
+
+		switch p.source[sigilIdx] {
+		case '!', '/', '<', '$':
+		default:
+			return false
+		}
+
+		rel := indexDelim(p.source[sigilIdx+1:], p.closeDelim)
+		if rel < 0 {
+			return false
+		}
+
+		if bytes.IndexByte(p.source[sigilIdx+1:sigilIdx+1+rel], '\n') >= 0 {
+			return false
+		}
+
+		pos = sigilIdx + 1 + rel + len(p.closeDelim)
 	}
 
-	p.trimLineIndent(tagStart)
-	p.pos = nextPos
-	p.lineStart = nextPos
-	p.lineClean = true
-	return indent, true
+	return true
 }
 
 func (p *parser) trimLineIndent(tagStart int) {
