@@ -18,7 +18,7 @@ High-throughput, pure-Go [Mustache](https://mustache.github.io/) template parser
 ## Highlights
 
 - **Zero external dependencies**: Pure standard-library implementation with no third-party runtime packages or `unsafe` reflection; external comparison dependencies live in an isolated [`benchmarks/`](benchmarks/README.md) module.
-- **Zero-allocation warm rendering**: Template-cached reflection metadata, pooled internal buffers (64 KiB by default, configurable per encoder), and direct fast-paths for common Go maps and `Marshaler` providers deliver `0 B/op` and `0 allocs/op` on warm `io.Writer` paths—outperforming `cbroglie/mustache`, `text/template`, and `html/template` across standard rendering fixtures.
+- **Zero-allocation warm rendering**: Template-cached reflection metadata, pooled internal buffers (64 KiB by default, configurable per encoder), and direct fast-paths for common Go maps and `Marshaler` providers deliver `0 B/op` and `0 allocs/op` on the measured warm `io.Writer` paths. The benchmarks below compare rendering time and allocations with `cbroglie/mustache`, `text/template`, and `html/template`.
 - **Ergonomic reflection + zero-reflection `Marshaler`**: Pass ordinary Go structs (`mustache:"..."` tags), pointers, slices, arrays, scalars, and maps directly to `Encoder.Encode`, or implement `mustache.Marshaler` for direct callback lookup.
 - **Concurrency-safe template reuse**: Share a parsed `*mustache.Template` (and its lazy type-metadata cache) concurrently across goroutines using per-writer `*mustache.Encoder` instances.
 
@@ -198,7 +198,7 @@ fmt.Println(out.String()) // [Go][Mustache]
 ```
 
 - **Tag visibility rules**: Once `Name` is tagged `mustache:"name"`, `{{name}}` selects it while `{{Name}}` and `{{Secret}}` (`mustache:"-"`) match nothing. Unexported fields and duplicate/ambiguous tag names are hidden. Embedded structs follow Go promotion rules unless the embedded field itself carries a name or `"-"` tag.
-- **Map & slice allocation profile**: Common `map[string]any`, `map[string]string`, and `map[string][]byte` inputs use direct non-reflect lookups (`map[string]any` avoids reflection value copies; raw string/byte maps box selected values; other map types use `reflect.Value.MapIndex`, which allocates on hit). Built-in slice adapters (`StringSlice`, `ByteSlice`, `IntSlice`, `Int32Slice`, `Int64Slice`, `Float32Slice`, `Float64Slice`) retain `.Values()` for `[]Marshaler` compatibility, though ordinary reflected slices need no conversion. See [benchmarks/REFLECTION.md](benchmarks/REFLECTION.md).
+- **Map & slice allocation profile**: Undotted scalar interpolation from `map[string]any`, `map[string]string`, and `map[string][]byte` uses direct lookups without reflection boxing. Dotted keys and section lookups can still box raw string/byte values; other map types use `reflect.Value.MapIndex`, which allocates on hit. Built-in slice adapters (`StringSlice`, `ByteSlice`, `IntSlice`, `Int32Slice`, `Int64Slice`, `Float32Slice`, `Float64Slice`) retain `.Values()` for `[]Marshaler` compatibility, though ordinary reflected slices need no conversion. See the [scalar-map measurements](benchmarks/SCALAR-MAPS.md).
 
 ### Custom `Marshaler` Providers
 
@@ -223,35 +223,35 @@ func (u User) MarshalMustache(r *mustache.Renderer) error {
 
 ## Benchmarks
 
-Measured on **2026-12-14** on **Apple M3** (`darwin/arm64`, macOS 26.5.2, Go 1.27.3, `GOMAXPROCS=1`, default GC settings) at commit `56bb811` against [`cbroglie/mustache v1.4.2`](https://github.com/cbroglie/mustache/tree/v1.4.2) ([benchmarks/go.mod](benchmarks/go.mod)) and Go 1.27.3 `text/template` / `html/template`. Figures report medians across five sequential 200 ms runs without race or coverage flags; minor differences do not imply statistical significance, and numbers reflect single-threaded in-memory fixtures on this host rather than universal performance across workloads.
+Measured on **2026-12-15** on **Apple M3** (`darwin/arm64`, macOS 26.5.2, Go 1.27.3, `GOMAXPROCS=1`, default GC settings) at merged commit `7ec7c4e` against [`cbroglie/mustache v1.4.2`](https://github.com/cbroglie/mustache/tree/v1.4.2) ([benchmarks/go.mod](benchmarks/go.mod)) and Go 1.27.3 `text/template` / `html/template`. Figures report medians across five sequential 200 ms runs without race or coverage flags; minor differences do not imply statistical significance, and numbers reflect single-threaded in-memory fixtures on this host rather than universal performance across workloads.
 
 ### Four-Engine Rendering Comparison (Owned `string` Output)
 
-All four engines render equivalent raw map/list fixtures into a reset `strings.Builder` (parse, setup, output verification, and warmup execution excluded from the timer; no custom `Marshaler` providers used). `text/template + html` pipes escaped fields through `html`; `html/template` uses contextual auto-escaping with preconstructed `html.HTML` for unescaped fixtures. (Note: `itsmontoya/mustache` emits numeric entities for `<`, `>`, and `&`, whereas the other three emit named entities.)
+All four engines render equivalent raw map/list fixtures into a reset `strings.Builder` (parse, setup, output verification, and warmup execution excluded from the timer; no custom `Marshaler` providers used). Local encoders use the default 64 KiB retention policy; the opt-in larger-buffer setting is not enabled. `text/template + html` pipes escaped fields through `html`; `html/template` uses contextual auto-escaping with preconstructed `html.HTML` for unescaped fixtures. (Note: `itsmontoya/mustache` emits numeric entities for `<`, `>`, and `&`, whereas the other three emit named entities.)
 
 **Latency (`ns/op`, lower is better):**
 
 | Workload | `itsmontoya/mustache` | `cbroglie/mustache` | `text/template + html` | `html/template` |
-| :--- | ---: | ---: | ---: | ---: |
-| Literal | **49.64** | 54.46 | 55.82 | 59.32 |
-| Value | **116.6** | 187.7 | 441.4 | 451.3 |
-| RepeatedValues | **807.8** | 2069 | 5760 | 6117 |
-| Escaped | **205.1** | 415.8 | 665.1 | 626 |
-| EscapeDense | **1789** | 5366 | 5569 | 5091 |
-| Unescaped | **104.9** | 142.3 | 163.8 | 404.1 |
-| Numbers | **250.4** | 467.6 | 1335 | 1421 |
-| MissingValue | 112.2 | **107.2** | 131.6 | 423.4 |
-| Section | **193.8** | 335.3 | 525 | 546.8 |
-| Inverted | **130** | 185.3 | 321.7 | 337.8 |
-| LargeTemplate | **5935** | 17964 | 49065 | 48922 |
-| List10 | **1046** | 2079 | 4182 | 4230 |
-| List100 | **9476** | 18670 | 41067 | 40786 |
-| NestedSections | **374.8** | 686.7 | 1008 | 1048 |
+| --- | ---: | ---: | ---: | ---: |
+| Literal | **51.3** | 54.06 | 55.16 | 61.6 |
+| Value | **94.99** | 192.7 | 467.5 | 450.2 |
+| RepeatedValues | **467.7** | 2105 | 5713 | 5959 |
+| Escaped | **153.9** | 412.7 | 673.9 | 627.3 |
+| EscapeDense | **1171** | 5404 | 5577 | 5068 |
+| Unescaped | **76.67** | 140.2 | 163.7 | 405.7 |
+| Numbers | **168.4** | 507.3 | 1372 | 1435 |
+| MissingValue | **80.66** | 108.6 | 132.4 | 420.9 |
+| Section | **161.5** | 348.9 | 524.1 | 544.4 |
+| Inverted | **126.2** | 186.6 | 324 | 344.6 |
+| LargeTemplate | **3263** | 18182 | 49101 | 49534 |
+| List10 | **780.4** | 2120 | 4364 | 5417 |
+| List100 | **7622** | 23637 | 43714 | 42619 |
+| NestedSections | **347.2** | 722.7 | 1003 | 1047 |
 
 **Allocations (`B/op / allocs/op`, lower is better—the single local allocation is the final `strings.Builder` buffer):**
 
 | Workload | `itsmontoya/mustache` | `cbroglie/mustache` | `text/template + html` | `html/template` |
-| :--- | ---: | ---: | ---: | ---: |
+| --- | ---: | ---: | ---: | ---: |
 | Literal | **16 / 1** | 56 / 3 | 144 / 3 | 144 / 3 |
 | Value | **16 / 1** | 112 / 8 | 264 / 10 | 296 / 11 |
 | RepeatedValues | **112 / 1** | 1056 / 71 | 2168 / 103 | 2680 / 119 |
@@ -271,24 +271,25 @@ See [benchmarks/COMPARISON.md](benchmarks/COMPARISON.md) for parse, parse-plus-r
 
 ### Local Reflection vs. `Marshaler` Costs (`io.Discard`)
 
-Warm streaming renders to `io.Discard` reusing a parsed `*Template`, `*Encoder`, and preconstructed data (`{{Name}}/{{Count}}` for single-item fixtures; `InterfaceMap` for `Provider`), contrasted against a cold parse + first-render pass:
+Warm buffered renders to `io.Discard` reusing a parsed `*Template`, `*Encoder`, and preconstructed data (`{{Name}}/{{Count}}` for single-item fixtures; `InterfaceMap` for `Provider`), contrasted against a cold parse + first-render pass:
 
 | Workload | `ns/op` | `B/op` | `allocs/op` |
-| :--- | ---: | ---: | ---: |
-| Provider (`InterfaceMap`) | 68.29 | 0 | 0 |
-| Struct | 127.3 | 0 | 0 |
-| StructPointer | 132.4 | 0 | 0 |
-| RawMap (`map[string]any`) | 146.9 | 0 | 0 |
-| Array | 188.9 | 0 | 0 |
-| ProviderList100 | 4329 | 0 | 0 |
-| TypedList100 | 4798 | 0 | 0 |
-| Cold parse + first render | 1096 | 2123 | 31 |
+| --- | ---: | ---: | ---: |
+| Provider (`InterfaceMap`) | 76.32 | 0 | 0 |
+| Struct | 191.7 | 0 | 0 |
+| StructPointer | 131.9 | 0 | 0 |
+| RawMap (`map[string]any`) | 102.7 | 0 | 0 |
+| Array | 200.4 | 0 | 0 |
+| ProviderList100 | 3257 | 0 | 0 |
+| TypedList100 | 4708 | 0 | 0 |
+| Cold parse + first render | 1190 | 2123 | 31 |
 
-*(Note: Buffer growth, pool misses, caller-side interface boxing, complex number formatting, and non-fast-path map types can still allocate on warm runs. See [raw samples](benchmarks/results/cbroglie-stdlib-reflection.txt) and [benchmarks/RENDERING.md](benchmarks/RENDERING.md).)*
+*(Note: Buffer growth, pool misses, caller-side interface boxing, complex number formatting, and non-fast-path map types can still allocate on warm runs. See [raw samples](benchmarks/results/readme-2026-12-15-reflection.txt) and the [current comparison report](benchmarks/COMPARISON.md).)*
 
 ### Reproducing Benchmarks
 
 ```sh
+# Set GOMAXPROCS before process startup as well as passing -cpu=1.
 # Four-engine comparison (use -bench . for parse, render, and combined phases)
 (cd benchmarks && GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkRender$' -benchmem -benchtime=200ms -count=5 -cpu=1 ./...)
 
@@ -301,7 +302,7 @@ GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -b
 - **Root package (`mustache`)**: Public `Template`, `Encoder`, `Renderer`, `Marshaler`, and map/slice adapters (primary types keep definitions and methods in a single file; standalone helpers live in `utils.go`).
 - **[`internal/syntax`](internal/syntax)**: Lexing, parsing, and parse-time partial loading.
 - **[`internal/data`](internal/data)**: Lazy, concurrency-safe reflection metadata cache.
-- **[`internal/buffer`](internal/buffer)**: Pooled render-buffer management (capped at 64 KiB retention).
+- **[`internal/buffer`](internal/buffer)**: Pooled render-buffer management (64 KiB default retention, configurable per encoder).
 
 Standard verification commands:
 

@@ -11,6 +11,8 @@ go test -run '^$' -bench . -benchtime=1x ./...
 GOMAXPROCS=1 go test -run '^$' -bench . -benchmem -benchtime=200ms -count=5 -cpu=1 ./... > results/comparison.txt
 ```
 
+Set `GOMAXPROCS=1` in the environment before starting the benchmark process, including when invoking a precompiled test binary. Keep `-cpu=1` (or `-test.cpu=1` for the binary) too. The flag controls benchmark execution but does not give the process the same startup configuration. The [literal investigation](COMPARISON.md#literal-startup-setting-investigation) records a measurable difference when the startup setting was omitted.
+
 The one-iteration run is a correctness smoke check. The repeated run measures steady-state performance without race or coverage instrumentation. Close other intensive workloads and use the same machine, Go version, CPU setting, and benchmark revision when comparing changes. Record results before and after a change; avoid comparing timing from different CI runners.
 
 The suite covers literal text, scalar and repeated values, sparse and dense escaping, unescaped text, numeric formatting, missing values, sections, inverted sections, nested sections, 10- and 100-element lists, and a larger template. Every fixture verifies the rendered output for all four engines before timing. Fixtures are also checked by normal tests and CI.
@@ -19,7 +21,7 @@ The suite covers literal text, scalar and repeated values, sparse and dense esca
 - `BenchmarkRender` parses once and measures rendering to an owned string. All engines write to a `strings.Builder`, reset per operation so each result owns its storage. The local implementation uses `Encoder.Encode`, cbroglie uses `Template.FRender`, and the standard-library engines use `Template.Execute`. Local encoder construction and the first execution, including HTML contextual escaping, are outside this timer.
 - `BenchmarkParseRender` measures parsing and execution on every iteration, including local encoder construction and each new HTML template's first execution. Resident source and input-data setup remain outside the timer.
 
-Data setup, expected-output checks, and warm-up renders are outside the measured region. No builder is pre-grown; output allocation and growth are part of rendering. All engines receive the same raw maps and lists, with one deliberate exception for trusted HTML described below. No custom local provider substitutes a different workload.
+Data setup, expected-output checks, and warm-up renders are outside the measured region. No builder is pre-grown; output allocation and growth are part of rendering. All engines receive the same raw maps and lists, with one deliberate exception for trusted HTML described below. No custom local provider substitutes a different workload. Local encoders use the default 64 KiB retention policy; the optional larger-buffer configuration is not enabled in this comparison.
 
 The two Mustache implementations use the same Mustache source. The standard-library fixtures explicitly spell equivalent templates with dot-prefixed keys, `with`, `range`, and `if not`. `TextTemplate` applies the built-in `html` function to every escaped Mustache interpolation, including ordinary string and numeric fields. It measures that explicit escaping cost, rather than raw unescaped text execution. Its missing-value fixture uses `with` to suppress the default `<no value>` text. `HTMLTemplate` uses native contextual auto-escaping. The unescaped fixture passes `html.HTML` only to `html/template`, constructed outside timing; the other engines receive the same string payload and use their native unescaped syntax.
 
@@ -27,7 +29,7 @@ The local implementation emits numeric entities for `<`, `>`, and `&`; cbroglie 
 
 These benchmarks measure successful, single-threaded in-memory operations. They do not establish Mustache specification conformance or measure file I/O, failure paths, process startup, or concurrent scalability. The results are measurements on one host, not universal performance guarantees.
 
-The [current comparison report](COMPARISON.md) records the environment, medians, and raw results for all three phases. The [root README](../README.md#benchmarks) summarizes rendering and allocation measurements.
+The [current comparison report](COMPARISON.md), refreshed on 2026-12-15 at merged revision `7ec7c4e`, records the environment, medians, and raw results for all three phases plus local reflection/provider costs. The [root README](../README.md#benchmarks) summarizes rendering and allocation measurements.
 
 The historical reports below compare earlier revisions with hoisie/mustache. Their harnesses, dependencies, and raw samples remain unchanged; they are separate from the current cbroglie/standard-library comparison.
 
