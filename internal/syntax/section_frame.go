@@ -1,7 +1,8 @@
 package syntax
 
 type sectionFrame struct {
-	key      string
-	inverted bool
-	tokens   []Token
+	key        string
+	inverted   bool
+	standalone bool
+	tokens     []Token
 }

@@ -15,7 +15,15 @@ var ErrInvalidSyntax = errors.New("invalid syntax")
 
 // Parse builds a template while retaining source for literal token ranges.
 func Parse(source []byte, baseDir string) (out Template, err error) {
-	p := newParser(source, baseDir)
+	return parseWith(newParser(source, baseDir), source)
+}
+
+// ParseWithPartials builds a template using an in-memory map of partial templates.
+func ParseWithPartials(source []byte, partials map[string][]byte) (out Template, err error) {
+	return parseWith(newParserWithPartials(source, partials), source)
+}
+
+func parseWith(p *parser, source []byte) (out Template, err error) {
 	if err = p.parse(); err != nil {
 		return out, err
 	}

@@ -10,6 +10,8 @@ import (
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
+const maxPartialDepth = 1024
+
 var (
 	// ErrInvalidSyntax identifies invalid templates, including partial-file failures.
 	ErrInvalidSyntax = errors.New("invalid syntax")
@@ -25,17 +27,31 @@ var (
 func Parse(source []byte, baseDir string) (out *Template, err error) {
 	var tree syntax.Template
 	if tree, err = syntax.Parse(source, baseDir); err != nil {
-		if err == syntax.ErrInvalidSyntax {
-			return nil, ErrInvalidSyntax
-		}
-
-		return nil, fmt.Errorf("%w: %w", ErrInvalidSyntax, err)
+		return nil, wrapSyntaxError(err)
 	}
 
 	return newTemplate(tree), nil
 }
 
-func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame) (err error) {
+// ParseWithPartials parses source using an in-memory map of partial templates.
+func ParseWithPartials(source []byte, partials map[string][]byte) (out *Template, err error) {
+	var tree syntax.Template
+	if tree, err = syntax.ParseWithPartials(source, partials); err != nil {
+		return nil, wrapSyntaxError(err)
+	}
+
+	return newTemplate(tree), nil
+}
+
+func wrapSyntaxError(err error) (out error) {
+	if err == syntax.ErrInvalidSyntax {
+		return ErrInvalidSyntax
+	}
+
+	return fmt.Errorf("%w: %w", ErrInvalidSyntax, err)
+}
+
+func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame, state renderState) (err error) {
 	if a == nil {
 		return ErrUnsupportedType
 	}
@@ -46,6 +62,7 @@ func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cach
 	r.buf = buf
 	r.a = a
 	r.cache = cache
+	r.state = state
 	if len(parents) > 0 {
 		r.parents = append(r.parents[:0], parents...)
 	}
@@ -54,9 +71,9 @@ func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cach
 }
 
 // renderReflected receives a context already resolved and checked by its caller.
-func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame) (err error) {
+func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame, state renderState) (err error) {
 	if v.Provider() {
-		return renderProvider(t, v, buf, cache, parents)
+		return renderProvider(t, v, buf, cache, parents, state)
 	}
 
 	r := Renderer{
@@ -64,17 +81,18 @@ func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache 
 		buf:   buf,
 		cache: cache,
 		value: v,
+		state: state,
 	}
 	return r.renderWithParents(nil, parents)
 }
 
-func renderProvider(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame) (err error) {
+func renderProvider(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame, state renderState) (err error) {
 	a, valid := v.Interface().(Marshaler)
 	if !valid {
 		return ErrUnsupportedType
 	}
 
-	return render(t, a, buf, cache, parents)
+	return render(t, a, buf, cache, parents, state)
 }
 
 func probeMarshaler(a Marshaler, key string) (val interface{}, found bool) {

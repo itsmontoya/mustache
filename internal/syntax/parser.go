@@ -24,6 +24,21 @@ func newParser(source []byte, baseDir string) (out *parser) {
 	return out
 }
 
+func newParserWithPartials(source []byte, partials map[string][]byte) (out *parser) {
+	out = newParser(source, "")
+	out.sourceMap = partials
+	out.inMemory = true
+	return out
+}
+
+func newParserWithCache(source []byte, partials *partialCache) (out *parser) {
+	out = newParser(source, partials.baseDir)
+	out.partials = partials
+	out.sourceMap = partials.sourceMap
+	out.inMemory = partials.inMemory
+	return out
+}
+
 type parser struct {
 	source     []byte
 	openDelim  []byte
@@ -35,6 +50,8 @@ type parser struct {
 	stack      []sectionFrame
 	partials   *partialCache
 	baseDir    string
+	sourceMap  map[string][]byte
+	inMemory   bool
 }
 
 func (p *parser) parse() (err error) {
@@ -171,10 +188,11 @@ func (p *parser) parseSectionOpen(tagStart, bodyStart int, inverted bool) (err e
 		return fmt.Errorf("parse section %q: max nesting depth (%d) exceeded: %w", key, maxSectionDepth, ErrInvalidSyntax)
 	}
 
-	p.handleStandalone(tagStart, tagEnd, false)
+	_, standalone := p.handleStandalone(tagStart, tagEnd, false)
 	p.stack = append(p.stack, sectionFrame{
-		key:      key,
-		inverted: inverted,
+		key:        key,
+		inverted:   inverted,
+		standalone: standalone,
 	})
 	return nil
 }
@@ -195,8 +213,9 @@ func (p *parser) parseSectionClose(tagStart, bodyStart int) (err error) {
 		return ErrInvalidSyntax
 	}
 
-	p.handleStandalone(tagStart, tagEnd, false)
+	_, closeStandalone := p.handleStandalone(tagStart, tagEnd, false)
 	inverted := frame.inverted
+	standalone := frame.standalone
 	tmpl := makeTemplate(p.source, frame.tokens)
 	p.stack[n-1] = sectionFrame{}
 	p.stack = p.stack[:n-1]
@@ -210,9 +229,11 @@ func (p *parser) parseSectionClose(tagStart, bodyStart int) (err error) {
 	}
 
 	p.appendToken(Token{
-		Kind:     kind,
-		Key:      key,
-		Template: &tmpl,
+		Kind:            kind,
+		Key:             key,
+		Standalone:      standalone,
+		CloseStandalone: closeStandalone,
+		Template:        &tmpl,
 	})
 	return nil
 }
@@ -224,19 +245,20 @@ func (p *parser) parsePartial(tagStart, bodyStart int) (err error) {
 	}
 
 	if p.partials == nil {
-		p.partials = newPartialCache()
+		p.partials = newPartialCache(p.baseDir, p.sourceMap, p.inMemory)
 	}
 
 	var child *Template
-	if child, err = p.partials.load(p.baseDir, key); err != nil {
+	if child, err = p.partials.load(key); err != nil {
 		return err
 	}
 
-	indent := p.handleStandalone(tagStart, tagEnd, true)
+	indent, standalone := p.handleStandalone(tagStart, tagEnd, true)
 	p.appendToken(Token{
-		Kind:     KindPartial,
-		Indent:   indent,
-		Template: child,
+		Kind:       KindPartial,
+		Indent:     indent,
+		Standalone: standalone,
+		Template:   child,
 	})
 	return nil
 }
@@ -293,18 +315,18 @@ func (p *parser) updateLineState(start, end int) {
 	}
 }
 
-func (p *parser) handleStandalone(tagStart, tagEnd int, recordIndent bool) (indent string) {
+func (p *parser) handleStandalone(tagStart, tagEnd int, recordIndent bool) (indent string, standalone bool) {
 	if !p.lineClean {
 		p.lineClean = false
 		p.pos = tagEnd
-		return ""
+		return "", false
 	}
 
 	nextPos, ok := standaloneLineEnd(p.source, tagEnd)
 	if !ok {
 		p.lineClean = false
 		p.pos = tagEnd
-		return ""
+		return "", false
 	}
 
 	if recordIndent && p.lineStart < tagStart {
@@ -315,7 +337,7 @@ func (p *parser) handleStandalone(tagStart, tagEnd int, recordIndent bool) (inde
 	p.pos = nextPos
 	p.lineStart = nextPos
 	p.lineClean = true
-	return indent
+	return indent, true
 }
 
 func (p *parser) trimLineIndent(tagStart int) {

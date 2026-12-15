@@ -21,15 +21,6 @@ type specCase struct {
 	Expected string            `json:"expected"`
 }
 
-var specSkipReasons = map[string]string{
-	// TODO(milestone 1.4): missing partials, recursive partials, and standalone partial indentation.
-	"partials.json/Failed Lookup":                    "TODO(milestone 1.4): missing partials render empty string",
-	"partials.json/Recursion":                        "TODO(milestone 1.4): recursive partials",
-	"partials.json/Standalone Without Previous Line": "TODO(milestone 1.4): standalone partial indentation",
-	"partials.json/Standalone Without Newline":       "TODO(milestone 1.4): standalone partial indentation",
-	"partials.json/Standalone Indentation":           "TODO(milestone 1.4): standalone partial indentation",
-}
-
 func TestMustacheSpec(t *testing.T) {
 	var files = []string{
 		"interpolation.json",
@@ -62,12 +53,18 @@ func runSpecFile(t *testing.T, name string) {
 
 	for _, tc := range spec.Tests {
 		t.Run(tc.Name, func(t *testing.T) {
-			if reason, skip := specSkipReasons[name+"/"+tc.Name]; skip {
-				t.Skip(reason)
+			var (
+				tmpl     *Template
+				parseErr error
+			)
+
+			switch {
+			case tc.Partials != nil || name == "partials.json":
+				tmpl, parseErr = ParseWithPartials([]byte(tc.Template), specPartials(tc.Partials))
+			default:
+				tmpl, parseErr = Parse([]byte(tc.Template), "")
 			}
 
-			baseDir := writeSpecPartials(t, tc.Partials)
-			tmpl, parseErr := Parse([]byte(tc.Template), baseDir)
 			if parseErr != nil {
 				t.Fatalf("%s: Parse(%q) failed: %v", tc.Desc, tc.Template, parseErr)
 			}
@@ -84,23 +81,11 @@ func runSpecFile(t *testing.T, name string) {
 	}
 }
 
-func writeSpecPartials(t *testing.T, partials map[string]string) (dir string) {
-	t.Helper()
-	if len(partials) == 0 {
-		return ""
-	}
-
-	dir = t.TempDir()
+func specPartials(partials map[string]string) (out map[string][]byte) {
+	out = make(map[string][]byte, len(partials))
 	for name, content := range partials {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatalf("create partial dir %q: %v", name, err)
-		}
-
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatalf("write partial %q: %v", name, err)
-		}
+		out[name] = []byte(content)
 	}
 
-	return dir
+	return out
 }

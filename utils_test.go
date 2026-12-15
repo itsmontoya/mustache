@@ -40,7 +40,7 @@ func Test_renderNilMarshaler(t *testing.T) {
 
 	var buf bytes.Buffer
 	buf.WriteString("existing output")
-	if err = render(&tmpl.tree, nil, &buf, tmpl.cache, nil); err != ErrUnsupportedType {
+	if err = render(&tmpl.tree, nil, &buf, tmpl.cache, nil, renderState{}); err != ErrUnsupportedType {
 		t.Errorf("render nil marshaler = %v, want ErrUnsupportedType", err)
 	}
 
@@ -275,7 +275,7 @@ func Test_renderProviderTypeMismatch(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	buf.WriteString("prefix:")
-	if err = renderProvider(&tmpl.tree, tmpl.cache.MakeValue(42), &buf, tmpl.cache, nil); err != ErrUnsupportedType {
+	if err = renderProvider(&tmpl.tree, tmpl.cache.MakeValue(42), &buf, tmpl.cache, nil, renderState{}); err != ErrUnsupportedType {
 		t.Fatalf("renderProvider = %v, want unsupported", err)
 	}
 	if buf.String() != "prefix:" {

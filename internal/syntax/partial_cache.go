@@ -1,47 +1,66 @@
 package syntax
 
-import (
-	"fmt"
-	"path/filepath"
-)
+import "path/filepath"
 
-func newPartialCache() (out *partialCache) {
+func newPartialCache(baseDir string, sourceMap map[string][]byte, inMemory bool) (out *partialCache) {
 	out = new(partialCache)
+	out.baseDir = baseDir
+	out.sourceMap = sourceMap
+	out.inMemory = inMemory
 	out.templates = make(map[string]*Template)
 	return out
 }
 
 type partialCache struct {
-	// A nil entry marks a partial that is still being parsed.
+	baseDir   string
+	sourceMap map[string][]byte
+	inMemory  bool
 	templates map[string]*Template
 }
 
-func (c *partialCache) load(baseDir, key string) (out *Template, err error) {
-	name := filepath.Join(baseDir, key)
+func (c *partialCache) load(key string) (out *Template, err error) {
+	name := c.cacheKey(key)
 	if cached, found := c.templates[name]; found {
-		if cached == nil {
-			return nil, fmt.Errorf("load partial %q: recursive inclusion: %w", name, ErrInvalidSyntax)
-		}
-
 		return cached, nil
 	}
 
-	c.templates[name] = nil
-	var source []byte
-	if source, err = loadPartial(baseDir, key); err != nil {
-		delete(c.templates, name)
-		return nil, err
+	var (
+		source []byte
+		ok     bool
+	)
+
+	switch c.inMemory {
+	case true:
+		if source, ok = c.sourceMap[key]; !ok {
+			out = new(Template)
+			c.templates[name] = out
+			return out, nil
+		}
+	default:
+		if source, err = loadPartial(c.baseDir, key); err != nil {
+			return nil, err
+		}
 	}
 
-	p := newParser(source, baseDir)
-	p.partials = c
+	// Publish the template pointer before parsing so recursive references bind to it.
+	out = new(Template)
+	c.templates[name] = out
+
+	p := newParserWithCache(source, c)
 	if err = p.parse(); err != nil {
 		delete(c.templates, name)
 		return nil, err
 	}
 
-	out = new(Template)
 	*out = makeTemplate(source, p.tokens)
-	c.templates[name] = out
 	return out, nil
+}
+
+func (c *partialCache) cacheKey(key string) (name string) {
+	switch c.inMemory {
+	case true:
+		return key
+	default:
+		return filepath.Join(c.baseDir, key)
+	}
 }

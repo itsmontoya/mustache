@@ -2,6 +2,7 @@ package mustache
 
 import (
 	"bytes"
+	"fmt"
 	"reflect"
 	"strings"
 
@@ -20,6 +21,7 @@ type Renderer struct {
 	parents   []contextFrame
 
 	buf        *bytes.Buffer
+	state      renderState
 	forEachSet bool
 }
 
@@ -32,7 +34,7 @@ func (r *Renderer) renderWithParents(get func(string) interface{}, parents []con
 		tkn := &r.t.Tokens[i]
 		switch tkn.Kind {
 		case syntax.KindText:
-			r.buf.Write(r.t.Source[tkn.Start:tkn.End])
+			r.writeText(r.t.Source[tkn.Start:tkn.End])
 		case syntax.KindValue:
 			err = r.processValue(tkn, get, parents)
 		case syntax.KindSection:
@@ -40,7 +42,7 @@ func (r *Renderer) renderWithParents(get func(string) interface{}, parents []con
 		case syntax.KindInvertedSection:
 			err = r.processInvertedSection(tkn, get, parents)
 		case syntax.KindPartial:
-			err = r.renderContext(tkn.Template, parents)
+			err = r.processPartial(tkn, parents)
 		}
 
 		if err != nil {
@@ -49,6 +51,41 @@ func (r *Renderer) renderWithParents(get func(string) interface{}, parents []con
 	}
 
 	return nil
+}
+
+func (r *Renderer) writeText(text []byte) {
+	if r.state.indent == "" {
+		r.buf.Write(text)
+		return
+	}
+
+	r.writeIndentedText(text)
+}
+
+func (r *Renderer) writeIndentedText(text []byte) {
+	for len(text) > 0 {
+		if *r.state.lineStart {
+			r.buf.WriteString(r.state.indent)
+		}
+
+		nl := bytes.IndexByte(text, '\n')
+		if nl < 0 {
+			r.buf.Write(text)
+			*r.state.lineStart = false
+			return
+		}
+
+		r.buf.Write(text[:nl+1])
+		*r.state.lineStart = true
+		text = text[nl+1:]
+	}
+}
+
+func (r *Renderer) emitLineIndent() {
+	if r.state.indent != "" && *r.state.lineStart {
+		r.buf.WriteString(r.state.indent)
+		*r.state.lineStart = false
+	}
 }
 
 func (r *Renderer) renderValue(v data.Value) (err error) {
@@ -84,6 +121,7 @@ func (r *Renderer) renderValue(v data.Value) (err error) {
 }
 
 func (r *Renderer) processValue(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
+	r.emitLineIndent()
 	if get == nil {
 		if !tkn.Path && r.value.Kind() == reflect.Map {
 			return r.processMapValue(tkn, parents)
@@ -469,6 +507,10 @@ func (r *Renderer) resolvePath(v data.Value, path string) (out data.Value, found
 }
 
 func (r *Renderer) processSection(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
+	if !tkn.Standalone {
+		r.emitLineIndent()
+	}
+
 	var v data.Value
 	if v, err = r.lookup(tkn.Key, get, parents); err != nil {
 		return err
@@ -480,7 +522,12 @@ func (r *Renderer) processSection(tkn *syntax.Token, get func(string) interface{
 	}
 
 	if v.Provider() {
-		return r.renderChild(tkn.Template, v, parents)
+		if err = r.renderChild(tkn.Template, v, parents); err != nil {
+			return err
+		}
+
+		r.finishSectionLine(tkn, true)
+		return nil
 	}
 
 	empty, supported := v.Empty()
@@ -489,17 +536,25 @@ func (r *Renderer) processSection(tkn *syntax.Token, get func(string) interface{
 	}
 
 	if empty {
+		r.finishSectionLine(tkn, false)
 		return nil
 	}
 
 	switch v.Kind() {
 	case reflect.Bool:
-		return r.renderContext(tkn.Template, parents)
+		err = r.renderContext(tkn.Template, parents)
 	case reflect.Array, reflect.Slice:
-		return r.renderList(tkn.Template, v, parents)
+		err = r.renderList(tkn, v, parents)
 	default:
-		return r.renderChild(tkn.Template, v, parents)
+		err = r.renderChild(tkn.Template, v, parents)
 	}
+
+	if err != nil {
+		return err
+	}
+
+	r.finishSectionLine(tkn, true)
+	return nil
 }
 
 func (r *Renderer) renderChild(t *syntax.Template, v data.Value, parents []contextFrame) (err error) {
@@ -521,18 +576,23 @@ func (r *Renderer) renderChild(t *syntax.Template, v data.Value, parents []conte
 		next[n] = frame
 	}
 
-	return renderReflected(t, v, r.buf, r.cache, next)
+	return renderReflected(t, v, r.buf, r.cache, next, r.state)
 }
 
-func (r *Renderer) renderList(t *syntax.Template, v data.Value, parents []contextFrame) (err error) {
+func (r *Renderer) renderList(tkn *syntax.Token, v data.Value, parents []contextFrame) (err error) {
 	child := rp.Get()
 	defer rp.Put(child)
-	child.t = t
+	child.t = tkn.Template
 	child.buf = r.buf
 	child.cache = r.cache
+	child.state = r.state
 	child.parents = append(child.parents[:0], parents...)
 	child.parents = append(child.parents, contextFrame{a: r.a, value: r.value})
 	for i := 0; i < v.Len(); i++ {
+		if child.state.indent != "" && !tkn.Standalone {
+			*child.state.lineStart = false
+		}
+
 		if err = child.renderValue(v.Index(i)); err != nil {
 			return err
 		}
@@ -542,6 +602,10 @@ func (r *Renderer) renderList(t *syntax.Template, v data.Value, parents []contex
 }
 
 func (r *Renderer) processInvertedSection(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
+	if !tkn.Standalone {
+		r.emitLineIndent()
+	}
+
 	var v data.Value
 	if v, err = r.lookup(tkn.Key, get, parents); err != nil {
 		return err
@@ -553,6 +617,7 @@ func (r *Renderer) processInvertedSection(tkn *syntax.Token, get func(string) in
 	}
 
 	if v.Provider() {
+		r.finishSectionLine(tkn, false)
 		return nil
 	}
 
@@ -562,15 +627,78 @@ func (r *Renderer) processInvertedSection(tkn *syntax.Token, get func(string) in
 	}
 
 	if !empty {
+		r.finishSectionLine(tkn, false)
 		return nil
 	}
 
-	return r.renderContext(tkn.Template, parents)
+	if err = r.renderContext(tkn.Template, parents); err != nil {
+		return err
+	}
+
+	r.finishSectionLine(tkn, true)
+	return nil
+}
+
+func (r *Renderer) finishSectionLine(tkn *syntax.Token, rendered bool) {
+	if r.state.indent == "" {
+		return
+	}
+
+	if tkn.CloseStandalone {
+		*r.state.lineStart = true
+		return
+	}
+
+	if !rendered {
+		*r.state.lineStart = false
+	}
+}
+
+func (r *Renderer) processPartial(tkn *syntax.Token, parents []contextFrame) (err error) {
+	if r.state.partialDepth >= maxPartialDepth {
+		return fmt.Errorf("render partial: max recursion depth (%d) exceeded: %w", maxPartialDepth, ErrInvalidSyntax)
+	}
+
+	if r.state.indent == "" && tkn.Indent == "" {
+		next := r.state
+		next.partialDepth++
+		return r.renderContextWithState(tkn.Template, parents, next)
+	}
+
+	return r.processIndentedPartial(tkn, parents)
+}
+
+func (r *Renderer) processIndentedPartial(tkn *syntax.Token, parents []contextFrame) (err error) {
+	if r.state.indent != "" && !tkn.Standalone {
+		r.emitLineIndent()
+		next := renderState{partialDepth: r.state.partialDepth + 1}
+		return r.renderContextWithState(tkn.Template, parents, next)
+	}
+
+	lineStart := true
+	next := renderState{
+		indent:       r.state.indent + tkn.Indent,
+		lineStart:    &lineStart,
+		partialDepth: r.state.partialDepth + 1,
+	}
+	if err = r.renderContextWithState(tkn.Template, parents, next); err != nil {
+		return err
+	}
+
+	if r.state.indent != "" {
+		*r.state.lineStart = true
+	}
+
+	return nil
 }
 
 func (r *Renderer) renderContext(t *syntax.Template, parents []contextFrame) (err error) {
+	return r.renderContextWithState(t, parents, r.state)
+}
+
+func (r *Renderer) renderContextWithState(t *syntax.Template, parents []contextFrame, state renderState) (err error) {
 	if r.a != nil {
-		return render(t, r.a, r.buf, r.cache, parents)
+		return render(t, r.a, r.buf, r.cache, parents, state)
 	}
 
 	child := Renderer{
@@ -578,6 +706,7 @@ func (r *Renderer) renderContext(t *syntax.Template, parents []contextFrame) (er
 		buf:   r.buf,
 		cache: r.cache,
 		value: r.value,
+		state: state,
 	}
 	return child.renderWithParents(nil, parents)
 }

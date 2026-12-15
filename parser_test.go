@@ -290,3 +290,246 @@ func TestParsePartialConfinement(t *testing.T) {
 		})
 	}
 }
+
+func TestParseWithPartials(t *testing.T) {
+	type treeNode struct {
+		Name     string
+		Children []treeNode
+	}
+
+	treeData := treeNode{
+		Name: "root",
+		Children: []treeNode{
+			{
+				Name: "a",
+				Children: []treeNode{
+					{Name: "a1"},
+				},
+			},
+			{Name: "b"},
+		},
+	}
+
+	var tests = []struct {
+		name     string
+		source   string
+		partials map[string][]byte
+		data     interface{}
+		want     string
+	}{
+		{
+			name:     "missing partial nil map",
+			source:   "a{{>missing}}b",
+			partials: nil,
+			want:     "ab",
+		},
+		{
+			name:     "missing standalone indented partial",
+			source:   "a\n  {{>missing}}\nb",
+			partials: map[string][]byte{},
+			want:     "a\nb",
+		},
+		{
+			name:   "guarded recursive tree reflected",
+			source: "{{>node}}",
+			partials: map[string][]byte{
+				"node": []byte("{{Name}}({{#Children}}{{>node}}{{/Children}})"),
+			},
+			data: treeData,
+			want: "root(a(a1())b())",
+		},
+		{
+			name:   "guarded recursive tree indented",
+			source: "{{>node}}",
+			partials: map[string][]byte{
+				"node": []byte("* {{Name}}\n{{#Children}}\n  {{>node}}\n{{/Children}}"),
+			},
+			data: treeData,
+			want: "* root\n  * a\n    * a1\n  * b\n",
+		},
+		{
+			name:   "guarded recursive provider",
+			source: "{{>node}}",
+			partials: map[string][]byte{
+				"node": []byte("{{content}}<{{#nodes}}{{>node}}{{/nodes}}>"),
+			},
+			data: InterfaceMap{
+				"content": "X",
+				"nodes": []Marshaler{
+					InterfaceMap{"content": "Y", "nodes": []Marshaler{}},
+				},
+			},
+			want: "X<Y<>>",
+		},
+		{
+			name:   "nested standalone and inline partials",
+			source: "  {{>outer}}\nend",
+			partials: map[string][]byte{
+				"outer":  []byte("start\n  {{>inner}}\n{{>inline}}!\n"),
+				"inner":  []byte("a\nb\n"),
+				"inline": []byte("x\ny"),
+			},
+			want: "  start\n    a\n    b\n  x\ny!\nend",
+		},
+		{
+			name:   "indented partial with sections and blank lines",
+			source: "  {{>body}}",
+			partials: map[string][]byte{
+				"body": []byte("top\n\n{{#show}}\n{{val}}\n{{/show}}\n{{^hide}}\n{{#items}}{{.}}\n{{/items}}\n{{/hide}}\n{{#off}}\nskip\n{{/off}}after\n{{#off}}\nskip\n{{/off}}\nnext\n{{#off}}x{{/off}}tail\n"),
+			},
+			data: InterfaceMap{
+				"show":  true,
+				"val":   "one\ntwo",
+				"hide":  false,
+				"items": []string{"i1", "i2"},
+				"off":   false,
+			},
+			want: "  top\n  \n  one\ntwo\n  i1\ni2\nafter\n  next\n  tail\n",
+		},
+		{
+			name:   "indented partial with inverted and provider sections",
+			source: "  {{>body}}",
+			partials: map[string][]byte{
+				"body": []byte("{{#p}}{{v}}{{/p}}\n{{^missing}}\nok\n{{/missing}}\n{{^p}}no{{/p}}\n{{^one}}no{{/one}}\n"),
+			},
+			data: InterfaceMap{
+				"p":   StringMap{"v": "hi"},
+				"one": true,
+			},
+			want: "  hi\n  ok\n  \n  \n",
+		},
+		{
+			name:   "indented partial with provider data",
+			source: "\\\n {{>partial}}\n/\n",
+			partials: map[string][]byte{
+				"partial": []byte("|\n{{{content}}}\n|\n"),
+			},
+			data: StringMap{"content": "<\n->"},
+			want: "\\\n |\n <\n->\n |\n/\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl, err := ParseWithPartials([]byte(tt.source), tt.partials)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, tt.data); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := out.String(); got != tt.want {
+				t.Errorf("rendered %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	t.Run("invalid syntax in partial", func(t *testing.T) {
+		tmpl, err := ParseWithPartials([]byte("{{>bad}}"), map[string][]byte{"bad": []byte("{{@}}")})
+		if !errors.Is(err, ErrInvalidSyntax) || tmpl != nil {
+			t.Fatalf("ParseWithPartials = (%v, %v), want (nil, ErrInvalidSyntax)", tmpl, err)
+		}
+	})
+}
+
+func TestRecursivePartialDepthLimit(t *testing.T) {
+	var tests = []struct {
+		name     string
+		source   string
+		partials map[string][]byte
+		data     interface{}
+	}{
+		{
+			name:   "direct reflected",
+			source: "{{>loop}}",
+			partials: map[string][]byte{
+				"loop": []byte("{{>loop}}"),
+			},
+		},
+		{
+			name:   "indirect reflected",
+			source: "{{>first}}",
+			partials: map[string][]byte{
+				"first":  []byte("{{#x}}{{>second}}{{/x}}"),
+				"second": []byte("{{>first}}"),
+			},
+			data: map[string]interface{}{"x": true},
+		},
+		{
+			name:   "indented infinite recursion",
+			source: "  {{>loop}}",
+			partials: map[string][]byte{
+				"loop": []byte("a\n  {{>loop}}"),
+			},
+		},
+		{
+			name:   "provider infinite recursion",
+			source: "{{>loop}}",
+			partials: map[string][]byte{
+				"loop": []byte("{{>loop}}"),
+			},
+			data: StringMap{"k": "v"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl, err := ParseWithPartials([]byte(tt.source), tt.partials)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, tt.data); !errors.Is(err, ErrInvalidSyntax) {
+				t.Fatalf("Encode = %v, want wrapped ErrInvalidSyntax", err)
+			}
+
+			if out.Len() != 0 {
+				t.Errorf("Encode wrote %d bytes on error, want 0", out.Len())
+			}
+		})
+	}
+
+	t.Run("disk recursive partial guarded and infinite", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "node"), []byte("{{Name}}{{#Next}}{{>node}}{{/Next}}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(dir, "loop"), []byte("{{>loop}}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		type node struct {
+			Name string
+			Next *node
+		}
+
+		guarded, err := Parse([]byte("{{>node}}"), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var out bytes.Buffer
+		if err = NewEncoder(&out).Encode(guarded, node{Name: "1", Next: &node{Name: "2"}}); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := out.String(); got != "12" {
+			t.Errorf("guarded disk recursion = %q, want 12", got)
+		}
+
+		infinite, err := Parse([]byte("{{>loop}}"), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		out.Reset()
+		if err = NewEncoder(&out).Encode(infinite, nil); !errors.Is(err, ErrInvalidSyntax) {
+			t.Fatalf("infinite disk recursion = %v, want wrapped ErrInvalidSyntax", err)
+		}
+	})
+}

@@ -400,11 +400,79 @@ func TestParsePartialCycles(t *testing.T) {
 				}
 			}
 
-			if _, err := Parse([]byte("{{>first}}"), dir); !errors.Is(err, ErrInvalidSyntax) {
-				t.Errorf("Parse = %v, want invalid syntax for recursive inclusion", err)
+			tmpl, err := Parse([]byte("{{>first}}"), dir)
+			if err != nil {
+				t.Fatalf("Parse recursive partial failed: %v", err)
+			}
+
+			if len(tmpl.Tokens) != 1 || tmpl.Tokens[0].Kind != KindPartial || tmpl.Tokens[0].Template == nil {
+				t.Fatalf("tokens = %#v, want single partial token", tmpl.Tokens)
+			}
+
+			first := tmpl.Tokens[0].Template
+			switch tt.name {
+			case "direct":
+				if len(first.Tokens) != 1 || first.Tokens[0].Template != first {
+					t.Fatalf("direct recursion did not reuse live template pointer: %#v", first.Tokens)
+				}
+			case "indirect":
+				if len(first.Tokens) != 1 || first.Tokens[0].Template == nil || len(first.Tokens[0].Template.Tokens) != 1 {
+					t.Fatalf("unexpected section tokens: %#v", first.Tokens)
+				}
+
+				other := first.Tokens[0].Template.Tokens[0].Template
+				if other == nil || len(other.Tokens) != 1 || other.Tokens[0].Template != first {
+					t.Fatalf("indirect recursion did not reuse live template pointer: %#v", other)
+				}
 			}
 		})
 	}
+}
+
+func TestParseWithPartials(t *testing.T) {
+	t.Run("missing partial", func(t *testing.T) {
+		tmpl, err := ParseWithPartials([]byte("{{>missing}}|{{>missing}}"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 3 || tmpl.Tokens[0].Template == nil || tmpl.Tokens[2].Template != tmpl.Tokens[0].Template {
+			t.Fatalf("tokens = %#v, want cached empty partial template", tmpl.Tokens)
+		}
+
+		if tmpl.Tokens[0].Template.Source != nil || tmpl.Tokens[0].Template.Tokens != nil {
+			t.Fatalf("missing partial template = %#v, want empty Template", tmpl.Tokens[0].Template)
+		}
+	})
+
+	t.Run("invalid syntax in recursive partial", func(t *testing.T) {
+		partials := map[string][]byte{
+			"first": []byte("{{>other}}"),
+			"other": []byte("{{>first}}{{@}}"),
+		}
+		if _, err := ParseWithPartials([]byte("{{>first}}"), partials); !errors.Is(err, ErrInvalidSyntax) {
+			t.Fatalf("ParseWithPartials error = %v, want ErrInvalidSyntax", err)
+		}
+	})
+
+	t.Run("standalone section flags", func(t *testing.T) {
+		tmpl, err := ParseWithPartials([]byte("{{#a}}\nok\n{{/a}}\n{{#b}}ok{{/b}}"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 2 {
+			t.Fatalf("token count = %d, want 2", len(tmpl.Tokens))
+		}
+
+		if !tmpl.Tokens[0].Standalone || !tmpl.Tokens[0].CloseStandalone {
+			t.Errorf("first section standalone flags = (%t, %t), want (true, true)", tmpl.Tokens[0].Standalone, tmpl.Tokens[0].CloseStandalone)
+		}
+
+		if tmpl.Tokens[1].Standalone || tmpl.Tokens[1].CloseStandalone {
+			t.Errorf("second section standalone flags = (%t, %t), want (false, false)", tmpl.Tokens[1].Standalone, tmpl.Tokens[1].CloseStandalone)
+		}
+	})
 }
 
 func BenchmarkParseLiteral(b *testing.B) {
