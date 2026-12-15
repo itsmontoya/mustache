@@ -28,7 +28,7 @@ func Test_Renderer_ForEach(t *testing.T) {
 		want string
 		err  error
 	}{
-		{name: "values", src: "{{text}}/{{{text}}}/{{missing}}", data: InterfaceMap{"text": "<&"}, want: "&#60;&#38;/<&/"},
+		{name: "values", src: "{{text}}/{{{text}}}/{{missing}}", data: InterfaceMap{"text": "<&"}, want: "&lt;&amp;/<&/"},
 		{name: "invalid value", src: "before{{value}}after", data: InterfaceMap{"value": struct{}{}}, want: "before", err: ErrUnsupportedType},
 		{name: "true section", src: "{{#show}}{{name}}{{/show}}", data: InterfaceMap{"show": true, "name": "Panda"}, want: "Panda"},
 		{name: "false section", src: "{{#show}}hidden{{/show}}", data: InterfaceMap{"show": false}},
@@ -98,8 +98,8 @@ func Test_Renderer_mapAdapters(t *testing.T) {
 		data interface{}
 		want string
 	}{
-		{name: "strings", data: StringMap{"value": "<&"}, want: "&#60;&#38;/<&//[60][38]/empty"},
-		{name: "bytes", data: BytesMap{"value": []byte("<&")}, want: "&#60;&#38;/<&//[60][38]/empty"},
+		{name: "strings", data: StringMap{"value": "<&"}, want: "&lt;&amp;/<&//[60][38]/empty"},
+		{name: "bytes", data: BytesMap{"value": []byte("<&")}, want: "&lt;&amp;/<&//[60][38]/empty"},
 		{name: "nil strings", data: StringMap(nil), want: "////empty"},
 		{name: "nil bytes", data: BytesMap(nil), want: "////empty"},
 	}

@@ -42,7 +42,7 @@ func makeWorkloads() (out []workload) {
 			textSource:  "<p>{{.text | html}}</p>",
 			htmlSource:  "<p>{{.text}}</p>",
 			data:        map[string]interface{}{"text": `<a href="x">Tom & 'Go'</a>`},
-			want:        "<p>&#60;a href=&#34;x&#34;&#62;Tom &#38; &#39;Go&#39;&#60;/a&#62;</p>",
+			want:        "<p>&lt;a href=&quot;x&quot;&gt;Tom &amp; 'Go'&lt;/a&gt;</p>",
 			wantEscaped: "<p>&lt;a href=&#34;x&#34;&gt;Tom &amp; &#39;Go&#39;&lt;/a&gt;</p>",
 		},
 		{
@@ -51,7 +51,7 @@ func makeWorkloads() (out []workload) {
 			textSource:  "{{.text | html}}",
 			htmlSource:  "{{.text}}",
 			data:        map[string]interface{}{"text": strings.Repeat("<&>", 128)},
-			want:        strings.Repeat("&#60;&#38;&#62;", 128),
+			want:        strings.Repeat("&lt;&amp;&gt;", 128),
 			wantEscaped: strings.Repeat("&lt;&amp;&gt;", 128),
 		},
 		{

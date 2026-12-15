@@ -31,6 +31,8 @@ const (
 	scanKey
 	scanKeyEnd
 	scanCloseEnd
+	scanComment
+	scanCommentClose
 )
 
 func findSectionEnd(in []byte) (start, end int) {
@@ -90,6 +92,8 @@ func scanSections(in []byte, stack []int, emit func(int, int, int) bool) {
 				state = scanText
 			case b == charFSlash:
 				state = scanCloseStart
+			case b == charBang:
+				state = scanComment
 			case !isWhiteSpace(b):
 				state = scanText
 			}
@@ -117,6 +121,17 @@ func scanSections(in []byte, stack []int, emit func(int, int, int) bool) {
 				state = scanText
 			}
 		case scanCloseEnd:
+			if b != charRCurly {
+				switch b {
+				case charLCurly:
+					start = i
+					state = scanBrace
+				default:
+					state = scanText
+				}
+				continue
+			}
+
 			state = scanText
 			if len(stack) == 0 {
 				continue
@@ -127,8 +142,43 @@ func scanSections(in []byte, stack []int, emit func(int, int, int) bool) {
 			if !emit(open, start, i) {
 				return
 			}
+		case scanComment:
+			if b == charRCurly {
+				state = scanCommentClose
+			}
+		case scanCommentClose:
+			switch b {
+			case charRCurly:
+				state = scanText
+			default:
+				state = scanComment
+			}
 		}
 	}
+}
+
+func sectionClosingKey(tag []byte) (key []byte) {
+	// tag has the form "{{ <ws>* / <ws>* <key> <ws>* }}".
+	limit := len(tag) - 2
+	i := 2
+	for i < limit && isWhiteSpace(tag[i]) {
+		i++
+	}
+
+	if i < limit && tag[i] == charFSlash {
+		i++
+	}
+
+	for i < limit && isWhiteSpace(tag[i]) {
+		i++
+	}
+
+	start := i
+	for i < limit && !isWhiteSpace(tag[i]) {
+		i++
+	}
+
+	return tag[start:i]
 }
 
 func isChar(b byte) (out bool) {

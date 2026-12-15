@@ -98,7 +98,7 @@ func Test_Encoder_EncodeReflected(t *testing.T) {
 			private string
 		}{"Go", "hidden", "hidden"}, want: "Go///"},
 		{name: "nil embedded", src: "a{{Name}}b", data: struct{ *Person }{}, want: "ab"},
-		{name: "named string", src: "{{.}}", data: text("<&"), want: "&#60;&#38;"},
+		{name: "named string", src: "{{.}}", data: text("<&"), want: "&lt;&amp;"},
 		{name: "unescaped dot", src: "{{{.}}}", data: "<b>Go</b>", want: "<b>Go</b>"},
 		{name: "unescaped dot in slice", src: "{{#items}}{{{.}}}{{/items}}", data: map[string][]string{"items": {"<b>Go</b>", "<i>!</i>"}}, want: "<b>Go</b><i>!</i>"},
 		{name: "named integer", src: "{{.}}", data: number(-42), want: "-42"},
@@ -293,8 +293,8 @@ func Test_Encoder_EncodeScalarReuse(t *testing.T) {
 		value interface{}
 		want  string
 	}{
-		{name: "string", value: "<&\x00\xff世界", want: "&#60;&#38;\x00\xff世界/<&\x00\xff世界"},
-		{name: "bytes", value: []byte("<&\x00\xff世界"), want: "&#60;&#38;\x00\xff世界/<&\x00\xff世界"},
+		{name: "string", value: "<&\x00\xff世界", want: "&lt;&amp;\x00\xff世界/<&\x00\xff世界"},
+		{name: "bytes", value: []byte("<&\x00\xff世界"), want: "&lt;&amp;\x00\xff世界/<&\x00\xff世界"},
 		{name: "long string", value: strings.Repeat("x", 4096), want: strings.Repeat("x", 4096) + "/" + strings.Repeat("x", 4096)},
 		{name: "integer", value: int64(math.MinInt64), want: "-9223372036854775808/-9223372036854775808"},
 		{name: "unsigned", value: uint64(math.MaxUint64), want: "18446744073709551615/18446744073709551615"},
@@ -358,8 +358,8 @@ func Test_Encoder_Encode(t *testing.T) {
 	}{
 		{name: "empty"},
 		{name: "literal", src: "literal", want: "literal"},
-		{name: "byte provider", src: "{{name}}", data: BytesMap{"name": []byte("<&")}, want: "&#60;&#38;"},
-		{name: "values", src: "{{name}}/{{{html}}}", data: StringMap{"name": "<&", "html": "<b>ok</b>"}, want: "&#60;&#38;/<b>ok</b>"},
+		{name: "byte provider", src: "{{name}}", data: BytesMap{"name": []byte("<&")}, want: "&lt;&amp;"},
+		{name: "values", src: "{{name}}/{{{html}}}", data: StringMap{"name": "<&", "html": "<b>ok</b>"}, want: "&lt;&amp;/<b>ok</b>"},
 		{name: "list", src: "{{#.}}{{.}},{{/.}}", data: []int{1, 2}, want: "1,2,"},
 		{name: "inverted", src: "{{^.}}empty{{/.}}", want: "empty"},
 	}
@@ -879,8 +879,8 @@ func Test_Encoder_EncodeScalarMaps(t *testing.T) {
 		source, want string
 		err          error
 	}{
-		{name: "strings", data: map[string]string{"v": "<&"}, source: "{{v}}/{{{v}}}/{{missing}}", want: "&#60;&#38;/<&/"},
-		{name: "bytes", data: map[string][]byte{"v": []byte("<&")}, source: "{{v}}/{{{v}}}/{{missing}}", want: "&#60;&#38;/<&/"},
+		{name: "strings", data: map[string]string{"v": "<&"}, source: "{{v}}/{{{v}}}/{{missing}}", want: "&lt;&amp;/<&/"},
+		{name: "bytes", data: map[string][]byte{"v": []byte("<&")}, source: "{{v}}/{{{v}}}/{{missing}}", want: "&lt;&amp;/<&/"},
 		{name: "nil strings", data: map[string]string(nil), source: "a{{v}}b", want: "ab"},
 		{name: "nil bytes", data: map[string][]byte(nil), source: "a{{v}}b", want: "ab"},
 		{name: "nil interfaces", data: map[string]interface{}(nil), source: "a{{v}}b", want: "ab"},
@@ -1065,7 +1065,7 @@ func Test_Encoder_EncodeBufferRetention(t *testing.T) {
 		{name: "boundary", source: strings.Repeat("x", 64*1024), data: InterfaceMap{}, want: strings.Repeat("x", 64*1024)},
 		{name: "above boundary", source: strings.Repeat("x", 64*1024+1), data: InterfaceMap{}, want: strings.Repeat("x", 64*1024+1)},
 		{name: "large literal", source: strings.Repeat("x", 128*1024), data: InterfaceMap{}, want: strings.Repeat("x", 128*1024)},
-		{name: "escape expansion", source: "{{value}}", data: InterfaceMap{"value": strings.Repeat("<", 16*1024)}, want: strings.Repeat("&#60;", 16*1024)},
+		{name: "escape expansion", source: "{{value}}", data: InterfaceMap{"value": strings.Repeat("<", 16*1024)}, want: strings.Repeat("&lt;", 16*1024)},
 	}
 	for _, limit := range []int{0, 1, 64 * 1024, 256 * 1024} {
 		t.Run(strconv.Itoa(limit), func(t *testing.T) {

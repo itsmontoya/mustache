@@ -23,13 +23,16 @@ func TestParse(t *testing.T) {
 		{name: "dotted key", src: "{{person.name}}", want: "Gopher"},
 		{name: "unescaped whitespace", src: "{{{ \t\nhtml \t\n}}}", want: "<b>hello</b>"},
 		{name: "unescaped dotted key", src: "{{{person.html}}}", want: "<i>hi</i>"},
+		{name: "ampersand", src: "{{&html}}", want: "<b>hello</b>"},
+		{name: "ampersand whitespace", src: "{{& \t\nhtml \t\n}}", want: "<b>hello</b>"},
+		{name: "ampersand dotted key", src: "{{&person.html}}", want: "<i>hi</i>"},
+		{name: "comment", src: "a{{! ignore me }}b", want: "ab"},
 		{name: "section", src: "{{#show}}{{name}}{{/show}}", want: "Panda"},
 		{name: "section whitespace", src: "{{# \tshow \t\n}}{{name}}{{/show}}", want: "Panda"},
 		{name: "inverted", src: "{{^hidden}}visible{{/hidden}}", want: "visible"},
 		{name: "inverted whitespace", src: "{{^ \thidden \t\n}}visible{{/hidden}}", want: "visible"},
 		{name: "nested sections", src: "{{#show}}a{{#show}}b{{/show}}{{^hidden}}c{{/hidden}}d{{/show}}", want: "abcd"},
-		{name: "mismatched legacy closing", src: "{{#show}}ok{{/other}}", want: "ok"},
-		{name: "nested closing whitespace", src: "{{#show}}a{{^hidden}}b{{ / other }}c{{ / show }}", want: "abc"},
+		{name: "nested closing whitespace", src: "{{#show}}a{{^hidden}}b{{ / hidden }}c{{ / show }}", want: "abc"},
 	}
 
 	data := InterfaceMap{"name": "Panda", "person.name": "Gopher", "html": "<b>hello</b>", "person.html": "<i>hi</i>", "show": true, "hidden": false}
@@ -78,7 +81,7 @@ func TestParsePartial(t *testing.T) {
 
 func TestParsePartialErrors(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "invalid.mustache"), []byte("{{!}} trailing"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "invalid.mustache"), []byte("{{@}} trailing"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -125,9 +128,19 @@ func TestParseRepeatedPartials(t *testing.T) {
 }
 
 func TestParseInvalidSyntaxSentinel(t *testing.T) {
-	tmpl, err := Parse([]byte("{{!}} trailing"), "")
-	if err != ErrInvalidSyntax || tmpl != nil {
-		t.Fatalf("Parse = (%v, %v), want (nil, ErrInvalidSyntax)", tmpl, err)
+	var sources = []string{
+		"{{@}} trailing",
+		"{{#show}}ok{{/other}}",
+		"{{#show}}a{{^hidden}}b{{ / other }}c{{ / show }}",
+	}
+
+	for _, src := range sources {
+		t.Run(src, func(t *testing.T) {
+			tmpl, err := Parse([]byte(src), "")
+			if err != ErrInvalidSyntax || tmpl != nil {
+				t.Fatalf("Parse(%q) = (%v, %v), want (nil, ErrInvalidSyntax)", src, tmpl, err)
+			}
+		})
 	}
 }
 

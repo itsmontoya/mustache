@@ -19,6 +19,8 @@ const (
 	charPeriod      = '.'
 	charCaret       = '^'
 	charGreaterThan = '>'
+	charAmpersand   = '&'
+	charBang        = '!'
 
 	lowerCaseStart = 'a'
 	lowerCaseEnd   = 'z'
@@ -30,6 +32,7 @@ const (
 	stateRootStart uint8 = iota
 	stateContainerStart
 	stateContainerOpen
+	stateValueStart
 	stateValueOpen
 	stateValueEnd
 	stateValueClosing
@@ -46,6 +49,8 @@ const (
 	statePartialOpen
 	statePartialEnd
 	statePartialClosing
+	stateCommentOpen
+	stateCommentClosing
 	stateError
 )
 
@@ -70,6 +75,7 @@ type parser struct {
 	ends     map[int]sectionEnd
 	partials *partialCache
 	baseDir  string
+	escape   bool
 	inverted bool
 	err      error
 }
@@ -87,12 +93,14 @@ func (p *parser) parse() (err error) {
 		case stateContainerOpen:
 			p.consumeContainerOpen(v)
 
+		case stateValueStart:
+			p.consumeValueStart(v)
 		case stateValueOpen:
 			p.consumeValueOpen(v)
 		case stateValueEnd:
 			p.consumeValueEnd(v)
 		case stateValueClosing:
-			p.consumeValueClosing(v, true)
+			p.consumeValueClosing(v, p.escape)
 
 		case stateUnescapedValueStart:
 			p.consumeUnescapedValueStart(v)
@@ -123,12 +131,19 @@ func (p *parser) parse() (err error) {
 		case statePartialClosing:
 			p.consumePartialClosing(v)
 
+		case stateCommentOpen:
+			p.consumeCommentOpen(v)
+		case stateCommentClosing:
+			p.consumeCommentClosing(v)
+
 		case stateError:
 			return p.getError()
 		}
 	}
 
-	if p.state == stateError {
+	switch p.state {
+	case stateRootStart, stateContainerStart:
+	default:
 		return p.getError()
 	}
 
@@ -187,9 +202,14 @@ func (p *parser) consumeContainerOpen(b byte) {
 	switch {
 	case isWhiteSpace(b):
 	case isChar(b), b == charPeriod:
+		p.escape = true
 		p.keyStart = p.index
 		p.state = stateValueOpen
+	case b == charAmpersand:
+		p.escape = false
+		p.state = stateValueStart
 	case b == charLCurly:
+		p.escape = false
 		p.state = stateUnescapedValueStart
 	case b == charPound:
 		p.inverted = false
@@ -199,7 +219,20 @@ func (p *parser) consumeContainerOpen(b byte) {
 		p.state = stateSectionStart
 	case b == charGreaterThan:
 		p.state = statePartialStart
+	case b == charBang:
+		p.state = stateCommentOpen
 
+	default:
+		p.state = stateError
+	}
+}
+
+func (p *parser) consumeValueStart(b byte) {
+	switch {
+	case isWhiteSpace(b):
+	case isChar(b), b == charPeriod:
+		p.keyStart = p.index
+		p.state = stateValueOpen
 	default:
 		p.state = stateError
 	}
@@ -335,7 +368,7 @@ func (p *parser) consumeSectionClosing(b byte) {
 
 	p.index++
 	start, end := p.sectionEnd()
-	if end == -1 {
+	if end == -1 || string(sectionClosingKey(p.source[start:end+1])) != p.key {
 		p.state = stateError
 		return
 	}
@@ -448,9 +481,25 @@ func (p *parser) consumePartialClosing(b byte) {
 	p.closeContainer()
 }
 
+func (p *parser) consumeCommentOpen(b byte) {
+	if b == charRCurly {
+		p.state = stateCommentClosing
+	}
+}
+
+func (p *parser) consumeCommentClosing(b byte) {
+	switch b {
+	case charRCurly:
+		p.closeContainer()
+	default:
+		p.state = stateCommentOpen
+	}
+}
+
 func (p *parser) closeContainer() {
 	p.key = ""
 	p.start = -1
 	p.keyStart = -1
+	p.escape = false
 	p.state = stateRootStart
 }

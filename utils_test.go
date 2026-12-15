@@ -163,14 +163,14 @@ func Test_writeEscaped(t *testing.T) {
 	}{
 		{name: "empty"},
 		{name: "plain", in: "hello Gopher", want: "hello Gopher"},
-		{name: "all special", in: "'\"&<>", want: "&#39;&#34;&#38;&#60;&#62;"},
-		{name: "mixed", in: "a<b&c>d\"e'f", want: "a&#60;b&#38;c&#62;d&#34;e&#39;f"},
-		{name: "existing entity", in: "&amp;", want: "&#38;amp;"},
-		{name: "unicode", in: "こんにちは <世界>", want: "こんにちは &#60;世界&#62;"},
+		{name: "all special", in: "'\"&<>", want: "'&quot;&amp;&lt;&gt;"},
+		{name: "mixed", in: "a<b&c>d\"e'f", want: "a&lt;b&amp;c&gt;d&quot;e'f"},
+		{name: "existing entity", in: "&amp;", want: "&amp;amp;"},
+		{name: "unicode", in: "こんにちは <世界>", want: "こんにちは &lt;世界&gt;"},
 		{name: "other punctuation", in: "`!=+{}[]", want: "`!=+{}[]"},
-		{name: "binary", in: "\x00\xff<\x80", want: "\x00\xff&#60;\x80"},
-		{name: "dense", in: strings.Repeat("<&>", 128), want: strings.Repeat("&#60;&#38;&#62;", 128)},
-		{name: "sparse", in: strings.Repeat("a", 4096) + "<", want: strings.Repeat("a", 4096) + "&#60;"},
+		{name: "binary", in: "\x00\xff<\x80", want: "\x00\xff&lt;\x80"},
+		{name: "dense", in: strings.Repeat("<&>", 128), want: strings.Repeat("&lt;&amp;&gt;", 128)},
+		{name: "sparse", in: strings.Repeat("a", 4096) + "<", want: strings.Repeat("a", 4096) + "&lt;"},
 	}
 
 	for _, tt := range tests {
@@ -203,7 +203,7 @@ func Test_writeEscapedOverlappingBuffer(t *testing.T) {
 		buf.WriteString("prefix:")
 		in := append(buf.AvailableBuffer(), "a<&>z"...)
 		writeEscaped(&buf, in)
-		if got, want := buf.String(), "prefix:a&#60;&#38;&#62;z"; got != want {
+		if got, want := buf.String(), "prefix:a&lt;&amp;&gt;z"; got != want {
 			t.Errorf("overlapping input = %q, want %q", got, want)
 		}
 	}
@@ -218,10 +218,10 @@ func BenchmarkEscaping(b *testing.B) {
 		{name: "Empty"},
 		{name: "OnePlain", in: "x", want: "x"},
 		{name: "ShortPlain", in: "Gopher", want: "Gopher"},
-		{name: "ShortDense", in: "<&>", want: "&#60;&#38;&#62;"},
+		{name: "ShortDense", in: "<&>", want: "&lt;&amp;&gt;"},
 		{name: "Plain", in: strings.Repeat("text ", 128), want: strings.Repeat("text ", 128)},
-		{name: "Sparse", in: strings.Repeat("text ", 128) + "<", want: strings.Repeat("text ", 128) + "&#60;"},
-		{name: "Dense", in: strings.Repeat("<&>", 128), want: strings.Repeat("&#60;&#38;&#62;", 128)},
+		{name: "Sparse", in: strings.Repeat("text ", 128) + "<", want: strings.Repeat("text ", 128) + "&lt;"},
+		{name: "Dense", in: strings.Repeat("<&>", 128), want: strings.Repeat("&lt;&amp;&gt;", 128)},
 	}
 
 	for _, tt := range tests {
@@ -253,16 +253,14 @@ func Test_escapedByte(t *testing.T) {
 		b := byte(i)
 		var want string
 		switch b {
-		case '\'':
-			want = "&#39;"
 		case '"':
-			want = "&#34;"
+			want = "&quot;"
 		case '&':
-			want = "&#38;"
+			want = "&amp;"
 		case '<':
-			want = "&#60;"
+			want = "&lt;"
 		case '>':
-			want = "&#62;"
+			want = "&gt;"
 		}
 		if got := escapedByte(b); got != want {
 			t.Fatalf("escape byte %d = %q, want %q", i, got, want)

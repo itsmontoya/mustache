@@ -36,6 +36,8 @@ func Test_findSectionEnd(t *testing.T) {
 		{name: "invalid closing start", src: "{{/!}}{{/a}}", ending: "{{/a}}"},
 		{name: "invalid closing key", src: "{{/a!}}{{/a}}", ending: "{{/a}}"},
 		{name: "invalid closing whitespace", src: "{{/a x}}{{/a}}", ending: "{{/a}}"},
+		{name: "invalid closing brace", src: "{{/a}x}}{{/a}}", ending: "{{/a}}"},
+		{name: "comment with closer", src: "{{! {{/a} }}body{{/a}}", ending: "{{/a}}"},
 		{name: "nested", src: "{{#a}}x{{/a}}y{{^b}}z{{/b}}{{/outer}}", ending: "{{/outer}}"},
 		{name: "period", src: "x{{/.}}", ending: "{{/.}}"},
 		{name: "Go name", src: "x{{/item_2}}", ending: "{{/item_2}}"},
