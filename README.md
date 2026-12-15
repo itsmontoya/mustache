@@ -223,7 +223,7 @@ func (u User) MarshalMustache(r *mustache.Renderer) error {
 
 ## Benchmarks
 
-Measured on **2026-12-15** on **Apple M3** (`darwin/arm64`, macOS 26.5.2, Go 1.27.3, `GOMAXPROCS=1`, default GC settings) at merged commit `7ec7c4e` against [`cbroglie/mustache v1.4.2`](https://github.com/cbroglie/mustache/tree/v1.4.2) ([benchmarks/go.mod](benchmarks/go.mod)) and Go 1.27.3 `text/template` / `html/template`. Figures report medians across five sequential 200 ms runs without race or coverage flags; minor differences do not imply statistical significance, and numbers reflect single-threaded in-memory fixtures on this host rather than universal performance across workloads.
+Measured on **2026-12-15** on **Apple M3** (`darwin/arm64`, macOS 26.5.2, Go 1.27.3, `GOMAXPROCS=1`, default GC settings) at merged commit `e5b34b3` against [`cbroglie/mustache v1.4.2`](https://github.com/cbroglie/mustache/tree/v1.4.2) ([benchmarks/go.mod](benchmarks/go.mod)) and Go 1.27.3 `text/template` / `html/template`. Figures report medians across five sequential 200 ms runs without race or coverage flags; minor differences do not imply statistical significance, and numbers reflect single-threaded in-memory fixtures on this host rather than universal performance across workloads.
 
 ### Four-Engine Rendering Comparison (Owned `string` Output)
 
@@ -233,20 +233,20 @@ All four engines render equivalent raw map/list fixtures into a reset `strings.B
 
 | Workload | `itsmontoya/mustache` | `cbroglie/mustache` | `text/template + html` | `html/template` |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | **51.3** | 54.06 | 55.16 | 61.6 |
-| Value | **94.99** | 192.7 | 467.5 | 450.2 |
-| RepeatedValues | **467.7** | 2105 | 5713 | 5959 |
-| Escaped | **153.9** | 412.7 | 673.9 | 627.3 |
-| EscapeDense | **1171** | 5404 | 5577 | 5068 |
-| Unescaped | **76.67** | 140.2 | 163.7 | 405.7 |
-| Numbers | **168.4** | 507.3 | 1372 | 1435 |
-| MissingValue | **80.66** | 108.6 | 132.4 | 420.9 |
-| Section | **161.5** | 348.9 | 524.1 | 544.4 |
-| Inverted | **126.2** | 186.6 | 324 | 344.6 |
-| LargeTemplate | **3263** | 18182 | 49101 | 49534 |
-| List10 | **780.4** | 2120 | 4364 | 5417 |
-| List100 | **7622** | 23637 | 43714 | 42619 |
-| NestedSections | **347.2** | 722.7 | 1003 | 1047 |
+| Literal | **19.18** | 52.7 | 54.81 | 59.37 |
+| Value | **80.55** | 189.7 | 440.2 | 452.3 |
+| RepeatedValues | **453.8** | 2178 | 5799 | 5968 |
+| Escaped | **136.9** | 414 | 664.8 | 625.6 |
+| EscapeDense | **1129** | 5341 | 5573 | 5120 |
+| Unescaped | **66.83** | 140.9 | 164.3 | 403.5 |
+| Numbers | **154.3** | 471 | 1328 | 1419 |
+| MissingValue | **69.15** | 108.7 | 130.4 | 424.6 |
+| Section | **126.7** | 345.7 | 533.9 | 547.5 |
+| Inverted | **101.7** | 187.7 | 323.2 | 336.2 |
+| LargeTemplate | **3247** | 18103 | 48973 | 49039 |
+| List10 | **743.8** | 2086 | 4267 | 4275 |
+| List100 | **6527** | 18503 | 40376 | 39989 |
+| NestedSections | **283.5** | 685 | 991.4 | 1046 |
 
 **Allocations (`B/op / allocs/op`, lower is better—the single local allocation is the final `strings.Builder` buffer):**
 
@@ -275,16 +275,16 @@ Warm buffered renders to `io.Discard` reusing a parsed `*Template`, `*Encoder`, 
 
 | Workload | `ns/op` | `B/op` | `allocs/op` |
 | --- | ---: | ---: | ---: |
-| Provider (`InterfaceMap`) | 76.32 | 0 | 0 |
-| Struct | 191.7 | 0 | 0 |
-| StructPointer | 131.9 | 0 | 0 |
-| RawMap (`map[string]any`) | 102.7 | 0 | 0 |
-| Array | 200.4 | 0 | 0 |
-| ProviderList100 | 3257 | 0 | 0 |
-| TypedList100 | 4708 | 0 | 0 |
-| Cold parse + first render | 1190 | 2123 | 31 |
+| Provider (`InterfaceMap`) | 68.27 | 0 | 0 |
+| Struct | 109.7 | 0 | 0 |
+| StructPointer | 114.1 | 0 | 0 |
+| RawMap (`map[string]any`) | 86.98 | 0 | 0 |
+| Array | 174.2 | 0 | 0 |
+| ProviderList100 | 3073 | 0 | 0 |
+| TypedList100 | 4173 | 0 | 0 |
+| Cold parse + first render | 1042 | 2315 | 28 |
 
-*(Note: Buffer growth, pool misses, caller-side interface boxing, complex number formatting, and non-fast-path map types can still allocate on warm runs. See [raw samples](benchmarks/results/readme-2026-12-15-reflection.txt) and the [current comparison report](benchmarks/COMPARISON.md).)*
+*(Note: Buffer growth, pool misses, caller-side interface boxing, complex number formatting, and non-fast-path map types can still allocate on warm runs. See [raw samples](benchmarks/results/readme-2026-12-15-pr28-reflection.txt) and the [current comparison report](benchmarks/COMPARISON.md).)*
 
 ### Reproducing Benchmarks
 
