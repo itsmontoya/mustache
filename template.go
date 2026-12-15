@@ -3,6 +3,7 @@ package mustache
 import (
 	"bytes"
 	"reflect"
+	"sync"
 
 	"github.com/itsmontoya/mustache/internal/buffer"
 	"github.com/itsmontoya/mustache/internal/data"
@@ -33,14 +34,15 @@ func newTemplate(tree syntax.Template) (out *Template) {
 
 // Template holds parsed syntax and reusable rendering buffers.
 type Template struct {
-	tree         syntax.Template
-	bp           *buffer.Pool
-	cache        *data.Cache
-	literalBytes []byte
-	literal      bool
-	baseDir      string
-	partials     map[string][]byte
-	inMemory     bool
+	tree            syntax.Template
+	bp              *buffer.Pool
+	cache           *data.Cache
+	literalBytes    []byte
+	literal         bool
+	baseDir         string
+	partials        map[string][]byte
+	inMemory        bool
+	dynamicPartials sync.Map
 }
 
 func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (err error) {
@@ -58,4 +60,35 @@ func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (err error) 
 	}
 
 	return renderReflected(&t.tree, v, buf, t.cache, nil, renderState{tmpl: t})
+}
+
+func (t *Template) loadDynamicPartial(name string) (out *syntax.Template, ok bool, err error) {
+	if t == nil {
+		return nil, false, nil
+	}
+
+	if cached, found := t.dynamicPartials.Load(name); found {
+		return cached.(*syntax.Template), true, nil
+	}
+
+	var tree syntax.Template
+	switch t.inMemory {
+	case true:
+		src, found := t.partials[name]
+		if !found {
+			return nil, false, nil
+		}
+
+		if tree, err = syntax.ParseWithPartials(src, t.partials); err != nil {
+			return nil, false, wrapSyntaxError(err)
+		}
+	default:
+		if tree, err = syntax.ParsePartial(t.baseDir, name); err != nil {
+			return nil, false, wrapSyntaxError(err)
+		}
+	}
+
+	out = &tree
+	actual, _ := t.dynamicPartials.LoadOrStore(name, out)
+	return actual.(*syntax.Template), true, nil
 }

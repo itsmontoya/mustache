@@ -533,3 +533,349 @@ func TestRecursivePartialDepthLimit(t *testing.T) {
 		}
 	})
 }
+
+func TestDynamicPartials(t *testing.T) {
+	type customStr string
+	strName := "card"
+	var cycle interface{}
+	cycle = &cycle
+
+	t.Run("in-memory variants and lookups", func(t *testing.T) {
+		partials := map[string][]byte{
+			"card":    []byte("[{{value}}]"),
+			"custom":  []byte("ok:{{Name}}"),
+			"nested":  []byte("{{>card}}|{{>*next}}"),
+			"tail":    []byte("end"),
+			"delims":  []byte("{{value}}<%value%>"),
+			"bad":     []byte("{{@}}"),
+			"loop":    []byte("{{>*template}}"),
+			"indloop": []byte("a\n  {{>*template}}"),
+		}
+
+		type reflectedData struct {
+			Dynamic  string
+			Next     *string `mustache:"next"`
+			Custom   customStr
+			Value    string `mustache:"value"`
+			Template string
+			Child    struct {
+				Dynamic string
+				Value   string `mustache:"value"`
+			}
+		}
+
+		var tests = []struct {
+			name    string
+			src     string
+			data    interface{}
+			want    string
+			wantErr error
+		}{
+			{
+				name: "missing key",
+				src:  "a{{>*missing}}b",
+				data: InterfaceMap{},
+				want: "ab",
+			},
+			{
+				name: "nil value",
+				src:  "a{{>*dynamic}}b",
+				data: InterfaceMap{"dynamic": nil},
+				want: "ab",
+			},
+			{
+				name: "nil interface shadows parent",
+				src:  "{{#child}}{{>*dynamic}}{{/child}}",
+				data: InterfaceMap{
+					"dynamic": "card",
+					"value":   "ok",
+					"child":   InterfaceMap{"dynamic": nil},
+				},
+				want: "",
+			},
+			{
+				name: "nil reflected map value shadows parent",
+				src:  "{{#child}}{{>*dynamic}}{{/child}}",
+				data: map[string]interface{}{
+					"dynamic": "card",
+					"value":   "ok",
+					"child":   map[string]interface{}{"dynamic": nil},
+				},
+				want: "",
+			},
+			{
+				name: "non-string int bool slice bytes map struct",
+				src:  "{{>*i}}|{{>*b}}|{{>*s}}|{{>*by}}|{{>*m}}|{{>*st}}|{{>*p}}",
+				data: InterfaceMap{
+					"i":  42,
+					"b":  true,
+					"s":  []string{"card"},
+					"by": []byte("card"),
+					"m":  map[string]string{"a": "b"},
+					"st": struct{ X string }{X: "card"},
+					"p":  StringMap{"a": "b"},
+				},
+				want: "||||||",
+			},
+			{
+				name: "pointer and custom string",
+				src:  "{{>*ptr}}|{{>*custom}}",
+				data: InterfaceMap{
+					"ptr":    &strName,
+					"custom": customStr("tail"),
+					"value":  "hi",
+				},
+				want: "[hi]|end",
+			},
+			{
+				name: "dot key string and non-string",
+				src:  "{{#.}}[{{>*.}}]{{/.}}",
+				data: []interface{}{"tail", 123, "card"},
+				want: "[end][][[]]",
+			},
+			{
+				name: "dot key on provider",
+				src:  "a{{>*.}}b",
+				data: StringMap{"card": "ignored"},
+				want: "ab",
+			},
+			{
+				name: "string map and parent fallback",
+				src:  "{{#child}}{{>*own}}|{{>*parent}}|{{>*a.b}}|{{>*own.sub}}{{/child}}",
+				data: InterfaceMap{
+					"parent": "tail",
+					"a":      InterfaceMap{"b": "card"},
+					"value":  "v",
+					"child":  StringMap{"own": "card"},
+				},
+				want: "[v]|end|[v]|",
+			},
+			{
+				name: "bytes map and parent fallback",
+				src:  "{{#child}}{{>*own}}|{{>*parent}}|{{>*a.b}}|{{>*own.sub}}{{/child}}",
+				data: InterfaceMap{
+					"parent": "tail",
+					"a":      InterfaceMap{"b": "card"},
+					"value":  "v",
+					"child":  BytesMap{"own": []byte("card")},
+				},
+				want: "|end|[v]|",
+			},
+			{
+				name: "custom marshaler provider",
+				src:  "{{>*Name}}|{{>*Missing}}",
+				data: reflectionProvider{},
+				want: "ok:custom|",
+			},
+			{
+				name: "typed reflected maps",
+				src:  "{{#child}}{{>*own}}|{{>*parent}}{{/child}}|{{#bchild}}{{>*bown}}|{{>*parent}}{{/bchild}}",
+				data: map[string]interface{}{
+					"parent": "tail",
+					"value":  "v",
+					"child":  map[string]string{"own": "card"},
+					"bchild": map[string][]byte{"bown": []byte("card")},
+				},
+				want: "[v]|end||end",
+			},
+			{
+				name: "reflected struct and nested partials",
+				src:  "{{>*Dynamic}}|{{>*Child.Dynamic}}",
+				data: reflectedData{
+					Dynamic: "nested",
+					Next:    &strName,
+					Custom:  "tail",
+					Value:   "go",
+					Child: struct {
+						Dynamic string
+						Value   string `mustache:"value"`
+					}{
+						Dynamic: "card",
+						Value:   "inner",
+					},
+				},
+				want: "[go]|[go]|[go]",
+			},
+			{
+				name: "custom delimiters do not leak into dynamic partial",
+				src:  "{{=<% %>=}}<%>*name%>",
+				data: StringMap{"name": "delims", "value": "ok"},
+				want: "ok<%value%>",
+			},
+			{
+				name:    "invalid syntax in dynamic partial",
+				src:     "{{>*name}}",
+				data:    StringMap{"name": "bad"},
+				wantErr: ErrInvalidSyntax,
+			},
+			{
+				name:    "infinite dynamic recursion",
+				src:     "{{>*template}}",
+				data:    StringMap{"template": "loop"},
+				wantErr: ErrInvalidSyntax,
+			},
+			{
+				name:    "indented infinite dynamic recursion",
+				src:     "  {{>*template}}",
+				data:    StringMap{"template": "indloop"},
+				wantErr: ErrInvalidSyntax,
+			},
+			{
+				name:    "pointer cycle in dynamic key",
+				src:     "{{>*cycle}}",
+				data:    InterfaceMap{"cycle": cycle},
+				wantErr: ErrUnsupportedType,
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				tmpl, err := ParseWithPartials([]byte(tt.src), partials)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				var out bytes.Buffer
+				err = NewEncoder(&out).Encode(tmpl, tt.data)
+				if tt.wantErr != nil {
+					if !errors.Is(err, tt.wantErr) {
+						t.Fatalf("Encode = %v, want %v", err, tt.wantErr)
+					}
+
+					if out.Len() != 0 {
+						t.Errorf("Encode wrote %d bytes on error, want 0", out.Len())
+					}
+
+					return
+				}
+
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if got := out.String(); got != tt.want {
+					t.Errorf("rendered %q, want %q", got, tt.want)
+				}
+			})
+		}
+	})
+
+	t.Run("file-based confinement caching and errors", func(t *testing.T) {
+		outer := t.TempDir()
+		baseDir := filepath.Join(outer, "base")
+		subDir := filepath.Join(baseDir, "sub")
+		if err := os.MkdirAll(subDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(outer, "outside.mustache"), []byte("secret"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(baseDir, "local.mustache"), []byte("local {{name}}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(subDir, "card.mustache"), []byte("card {{>local.mustache}}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.WriteFile(filepath.Join(baseDir, "bad.mustache"), []byte("{{@}}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := os.Symlink("../outside.mustache", filepath.Join(baseDir, "escape.mustache")); err != nil {
+			t.Fatal(err)
+		}
+
+		tmpl, err := Parse([]byte("{{>*part}}"), baseDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		var out bytes.Buffer
+		enc := NewEncoder(&out)
+		if err = enc.Encode(tmpl, StringMap{"part": "sub/card.mustache", "name": "Go"}); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := out.String(); got != "card local Go" {
+			t.Fatalf("first render = %q, want %q", got, "card local Go")
+		}
+
+		// Modifying the disk file after first render must use the cached parsed snapshot.
+		if err = os.WriteFile(filepath.Join(subDir, "card.mustache"), []byte("changed"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		out.Reset()
+		if err = enc.Encode(tmpl, StringMap{"part": "sub/card.mustache", "name": "Mustache"}); err != nil {
+			t.Fatal(err)
+		}
+
+		if got := out.String(); got != "card local Mustache" {
+			t.Fatalf("cached render = %q, want %q", got, "card local Mustache")
+		}
+
+		var badNames = []string{
+			"../outside.mustache",
+			"escape.mustache",
+			"missing.mustache",
+			"bad.mustache",
+		}
+
+		for _, name := range badNames {
+			out.Reset()
+			if err = enc.Encode(tmpl, StringMap{"part": name}); !errors.Is(err, ErrInvalidSyntax) {
+				t.Errorf("Encode(%q) = %v, want ErrInvalidSyntax", name, err)
+			}
+		}
+	})
+
+	t.Run("concurrent dynamic partial loading", func(t *testing.T) {
+		partials := map[string][]byte{
+			"a": []byte("A:{{v}}"),
+			"b": []byte("B:{{v}}"),
+		}
+		tmpl, err := ParseWithPartials([]byte("{{>*p}}"), partials)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		const workers = 8
+		errs := make(chan error, workers)
+		for i := 0; i < workers; i++ {
+			go func(id int) {
+				var out bytes.Buffer
+				enc := NewEncoder(&out)
+				key := "a"
+				want := "A:ok"
+				if id%2 == 1 {
+					key = "b"
+					want = "B:ok"
+				}
+
+				for j := 0; j < 20; j++ {
+					out.Reset()
+					if renderErr := enc.Encode(tmpl, StringMap{"p": key, "v": "ok"}); renderErr != nil {
+						errs <- renderErr
+						return
+					}
+
+					if got := out.String(); got != want {
+						errs <- errors.New("unexpected output: " + got)
+						return
+					}
+				}
+
+				errs <- nil
+			}(i)
+		}
+
+		for i := 0; i < workers; i++ {
+			if err = <-errs; err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}

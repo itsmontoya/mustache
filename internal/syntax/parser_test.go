@@ -49,6 +49,36 @@ func TestParse(t *testing.T) {
 			source: "{{^show}}no{{/show}}",
 			tokens: []Token{{Kind: KindInvertedSection, Key: "show", Template: &Template{Source: []byte("{{^show}}no{{/show}}"), Tokens: []Token{{Kind: KindText, Start: 9, End: 11}}}}},
 		},
+		{
+			name:   "dynamic partial",
+			source: "{{>*dynamic}}",
+			tokens: []Token{{Kind: KindPartial, Dynamic: true, Standalone: true, Key: "dynamic"}},
+		},
+		{
+			name:   "dynamic partial whitespace",
+			source: "{{> \t* \tdynamic \n}}",
+			tokens: []Token{{Kind: KindPartial, Dynamic: true, Standalone: true, Key: "dynamic"}},
+		},
+		{
+			name:   "dynamic partial dotted",
+			source: "{{>*foo.bar.baz}}",
+			tokens: []Token{{Kind: KindPartial, Path: true, Dynamic: true, Standalone: true, Key: "foo.bar.baz"}},
+		},
+		{
+			name:   "dynamic partial dot",
+			source: "{{>*.}}",
+			tokens: []Token{{Kind: KindPartial, Path: true, Dynamic: true, Standalone: true, Key: "."}},
+		},
+		{
+			name:   "dynamic partial double star",
+			source: "{{>**dynamic}}",
+			tokens: []Token{{Kind: KindPartial, Dynamic: true, Standalone: true, Key: "*dynamic"}},
+		},
+		{
+			name:   "dynamic partial dotted star",
+			source: "{{>*foo.*bar}}",
+			tokens: []Token{{Kind: KindPartial, Path: true, Dynamic: true, Standalone: true, Key: "foo.*bar"}},
+		},
 	}
 
 	for _, tt := range tests {
@@ -194,6 +224,13 @@ func TestParseCustomDelimiters(t *testing.T) {
 				{Kind: KindValue, Key: "ok?", Escape: true},
 			},
 		},
+		{
+			name:   "custom delimiters dynamic partial",
+			source: "{{=<% %>=}}<%>*dynamic%>",
+			tokens: []Token{
+				{Kind: KindPartial, Dynamic: true, Key: "dynamic"},
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -240,6 +277,27 @@ func TestParseStandalonePartialIndent(t *testing.T) {
 	if tmpl.Tokens[3].Kind != KindPartial || tmpl.Tokens[3].Indent != "" {
 		t.Errorf("inline partial = %#v, want empty indent", tmpl.Tokens[3])
 	}
+
+	dyn, err := Parse([]byte("a\n  \t{{>*item}}\nb\n{{>*item}}c"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(dyn.Tokens) != 5 {
+		t.Fatalf("dynamic token count = %d, want 5: %#v", len(dyn.Tokens), dyn.Tokens)
+	}
+
+	if got := string(dyn.Source[dyn.Tokens[0].Start:dyn.Tokens[0].End]); got != "a\n" {
+		t.Errorf("dynamic first text = %q, want %q", got, "a\n")
+	}
+
+	if !dyn.Tokens[1].Dynamic || !dyn.Tokens[1].Standalone || dyn.Tokens[1].Indent != "  \t" || dyn.Tokens[1].Key != "item" || dyn.Tokens[1].Template != nil {
+		t.Errorf("standalone dynamic partial = %#v", dyn.Tokens[1])
+	}
+
+	if dyn.Tokens[3].Dynamic != true || dyn.Tokens[3].Standalone || dyn.Tokens[3].Indent != "" || dyn.Tokens[3].Key != "item" {
+		t.Errorf("inline dynamic partial = %#v", dyn.Tokens[3])
+	}
 }
 
 func TestParseInvalidSyntax(t *testing.T) {
@@ -282,6 +340,13 @@ func TestParseInvalidSyntax(t *testing.T) {
 		{name: "partial character", src: "{{>a!}} tail"},
 		{name: "partial after whitespace", src: "{{>a x}} tail"},
 		{name: "partial closing", src: "{{>a}x} tail"},
+		{name: "partial empty", src: "{{>}} tail"},
+		{name: "dynamic partial empty", src: "{{>*}} tail"},
+		{name: "dynamic partial blank", src: "{{> * }} tail"},
+		{name: "dynamic partial character", src: "{{>*a!}} tail"},
+		{name: "dynamic partial after whitespace", src: "{{>*a x}} tail"},
+		{name: "dynamic partial slash", src: "{{>*a/b}} tail"},
+		{name: "dynamic partial closing", src: "{{>*a}x} tail"},
 		{name: "delimiter empty", src: "{{=}} tail"},
 		{name: "delimiter blank", src: "{{==}} tail"},
 		{name: "delimiter equals only", src: "{{===}} tail"},
@@ -336,6 +401,10 @@ func TestParseInvalidFinalByte(t *testing.T) {
 		"{{>a!",
 		"{{>a x",
 		"{{>a}x",
+		"{{>*",
+		"{{>*dynamic",
+		"{{>*a!",
+		"{{>*a x",
 	}
 
 	for _, src := range sources {

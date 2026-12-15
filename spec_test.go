@@ -57,8 +57,6 @@ func runSpecFile(t *testing.T, name string) {
 	for _, tc := range spec.Tests {
 		t.Run(tc.Name, func(t *testing.T) {
 			switch name {
-			case "~dynamic-names.json":
-				t.Skip("TODO(milestone 2.2): ~dynamic-names not yet implemented")
 			case "~inheritance.json":
 				t.Skip("TODO(milestone 2.3): ~inheritance not yet implemented")
 			case "~lambdas.json":

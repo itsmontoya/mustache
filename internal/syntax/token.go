@@ -22,6 +22,7 @@ type Token struct {
 	Escape bool
 	// Path distinguishes dotted keys, including the current-context key.
 	Path            bool
+	Dynamic         bool
 	Standalone      bool
 	CloseStandalone bool
 	Start           int

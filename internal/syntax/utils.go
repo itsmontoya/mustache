@@ -36,6 +36,16 @@ func ParseWithDelimiters(source []byte, openDelim, closeDelim string, partials m
 	return parseWith(newParserWithDelimiters(source, openDelim, closeDelim, partials, baseDir), source)
 }
 
+// ParsePartial loads and parses a single partial file confined to baseDir.
+func ParsePartial(baseDir, key string) (out Template, err error) {
+	var source []byte
+	if source, err = loadPartial(baseDir, key); err != nil {
+		return out, err
+	}
+
+	return Parse(source, baseDir)
+}
+
 func parseWith(p *parser, source []byte) (out Template, err error) {
 	if err = p.parse(); err != nil {
 		return out, err
@@ -90,14 +100,14 @@ func parseDelimiters(raw []byte) (openDelim, closeDelim []byte, ok bool) {
 	return openDelim, closeDelim, true
 }
 
-func parseTagKey(raw []byte, allowSlash bool) (key string, ok bool) {
+func parseTagKey(raw []byte, allowSlash, allowStar bool) (key string, ok bool) {
 	trimmed := trimTagWhitespace(raw)
 	if len(trimmed) == 0 {
 		return "", false
 	}
 
 	for i := 0; i < len(trimmed); i++ {
-		if !isKeyChar(trimmed[i], allowSlash && i > 0) {
+		if !isKeyChar(trimmed[i], allowSlash && i > 0, allowStar) {
 			return "", false
 		}
 	}
@@ -129,8 +139,8 @@ func isChar(b byte) (out bool) {
 		(b >= '0' && b <= '9') || b == '_'
 }
 
-func isKeyChar(b byte, allowSlash bool) (out bool) {
-	return isChar(b) || b == '.' || b == '-' || b == '?' || (allowSlash && b == '/')
+func isKeyChar(b byte, allowSlash, allowStar bool) (out bool) {
+	return isChar(b) || b == '.' || b == '-' || b == '?' || (allowSlash && b == '/') || (allowStar && b == '*')
 }
 
 func isTagWhitespace(b byte) (out bool) {

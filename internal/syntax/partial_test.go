@@ -156,4 +156,24 @@ func TestParsePartialConfinement(t *testing.T) {
 			t.Fatalf("normalized partial paths did not share cached snapshot: %#v", tmpl.Tokens)
 		}
 	})
+
+	t.Run("ParsePartial confinement", func(t *testing.T) {
+		tmpl, err := ParsePartial(baseDir, "sub/card.mustache")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := string(tmpl.Source); got != "card {{name}}" {
+			t.Errorf("ParsePartial source = %q, want %q", got, "card {{name}}")
+		}
+
+		var pathErr *os.PathError
+		if _, err = ParsePartial(baseDir, "../outside.mustache"); err == nil || !errors.As(err, &pathErr) {
+			t.Fatalf("ParsePartial traversal = %v, want *os.PathError", err)
+		}
+
+		if _, err = ParsePartial(baseDir, "escape_rel.mustache"); err == nil || !errors.As(err, &pathErr) {
+			t.Fatalf("ParsePartial symlink = %v, want *os.PathError", err)
+		}
+	})
 }

@@ -144,7 +144,7 @@ func (p *parser) parseTripleMustache(tagStart int) (err error) {
 		return ErrInvalidSyntax
 	}
 
-	key, ok := parseTagKey(p.source[start:start+rel], false)
+	key, ok := parseTagKey(p.source[start:start+rel], false, false)
 	if !ok {
 		return ErrInvalidSyntax
 	}
@@ -274,7 +274,22 @@ func (p *parser) parseSectionClose(tagStart, bodyStart int) (err error) {
 }
 
 func (p *parser) parsePartial(tagStart, bodyStart int) (err error) {
-	key, tagEnd, ok := p.readTagKey(bodyStart, true)
+	rel := indexDelim(p.source[bodyStart:], p.closeDelim)
+	if rel < 0 {
+		return ErrInvalidSyntax
+	}
+
+	tagEnd := bodyStart + rel + len(p.closeDelim)
+	raw := trimTagWhitespace(p.source[bodyStart : bodyStart+rel])
+	if len(raw) == 0 {
+		return ErrInvalidSyntax
+	}
+
+	if raw[0] == '*' {
+		return p.parseDynamicPartial(tagStart, tagEnd, raw[1:])
+	}
+
+	key, ok := parseTagKey(raw, true, false)
 	if !ok {
 		return ErrInvalidSyntax
 	}
@@ -294,6 +309,24 @@ func (p *parser) parsePartial(tagStart, bodyStart int) (err error) {
 		Indent:     indent,
 		Standalone: standalone,
 		Template:   child,
+	})
+	return nil
+}
+
+func (p *parser) parseDynamicPartial(tagStart, tagEnd int, raw []byte) (err error) {
+	key, ok := parseTagKey(raw, false, true)
+	if !ok {
+		return ErrInvalidSyntax
+	}
+
+	indent, standalone := p.handleStandalone(tagStart, tagEnd, true)
+	p.appendToken(Token{
+		Kind:       KindPartial,
+		Path:       strings.Contains(key, "."),
+		Dynamic:    true,
+		Standalone: standalone,
+		Key:        key,
+		Indent:     indent,
 	})
 	return nil
 }
@@ -321,7 +354,7 @@ func (p *parser) readTagKey(bodyStart int, allowSlash bool) (key string, tagEnd 
 		return "", 0, false
 	}
 
-	if key, ok = parseTagKey(p.source[bodyStart:bodyStart+rel], allowSlash); !ok {
+	if key, ok = parseTagKey(p.source[bodyStart:bodyStart+rel], allowSlash, false); !ok {
 		return "", 0, false
 	}
 

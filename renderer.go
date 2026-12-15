@@ -42,7 +42,7 @@ func (r *Renderer) renderWithParents(get func(string) interface{}, parents []con
 		case syntax.KindInvertedSection:
 			err = r.processInvertedSection(tkn, get, parents)
 		case syntax.KindPartial:
-			err = r.processPartial(tkn, parents)
+			err = r.processPartial(tkn, get, parents)
 		}
 
 		if err != nil {
@@ -213,26 +213,35 @@ func (r *Renderer) processMapValue(tkn *syntax.Token, parents []contextFrame) (e
 }
 
 func (r *Renderer) processProviderMiss(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
-	if first, rest, dotted := strings.Cut(tkn.Key, "."); dotted {
-		if val, found := r.lookupProviderKey(first, get); found {
-			out, _ := r.resolvePath(r.cache.MakeValue(val), rest)
-			return r.writeReflected(tkn, out, parents)
-		}
-
-		if len(parents) > 0 {
-			return r.writeReflected(tkn, r.lookupDottedParent(first, rest, parents), parents)
-		}
-
+	v, found := r.lookupProviderMiss(tkn.Key, get, parents)
+	if !found {
 		return nil
 	}
 
+	return r.writeReflected(tkn, v, parents)
+}
+
+func (r *Renderer) lookupProviderMiss(key string, get func(string) interface{}, parents []contextFrame) (out data.Value, found bool) {
+	if first, rest, dotted := strings.Cut(key, "."); dotted {
+		if val, ok := r.lookupProviderKey(first, get); ok {
+			out, _ = r.resolvePath(r.cache.MakeValue(val), rest)
+			return out, true
+		}
+
+		if len(parents) > 0 {
+			return r.lookupDottedParent(first, rest, parents), true
+		}
+
+		return out, false
+	}
+
 	if m, ok := r.a.(InterfaceMap); ok {
-		if _, present := m[tkn.Key]; present {
-			return nil
+		if _, present := m[key]; present {
+			return out, false
 		}
 	}
 
-	return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents), parents)
+	return r.lookupParentValue(key, parents), true
 }
 
 func (r *Renderer) lookupFallback(key string, parents []contextFrame) (out data.Value) {
@@ -849,28 +858,171 @@ func (r *Renderer) finishSectionLine(tkn *syntax.Token, rendered bool) {
 	}
 }
 
-func (r *Renderer) processPartial(tkn *syntax.Token, parents []contextFrame) (err error) {
+func (r *Renderer) processPartial(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
 	if r.state.partialDepth >= maxPartialDepth {
 		return fmt.Errorf("render partial: max recursion depth (%d) exceeded: %w", maxPartialDepth, ErrInvalidSyntax)
+	}
+
+	child := tkn.Template
+	if tkn.Dynamic {
+		var (
+			name string
+			ok   bool
+		)
+
+		if name, ok, err = r.resolveDynamicPartialName(tkn, get, parents); err != nil {
+			return err
+		}
+
+		if !ok {
+			return nil
+		}
+
+		if child, ok, err = r.state.tmpl.loadDynamicPartial(name); err != nil {
+			return err
+		}
+
+		if !ok {
+			return nil
+		}
 	}
 
 	if r.state.indent == "" && tkn.Indent == "" {
 		next := r.state
 		next.partialDepth++
-		return r.renderContextWithState(tkn.Template, parents, next)
+		return r.renderContextWithState(child, parents, next)
 	}
 
-	return r.processIndentedPartial(tkn, parents)
+	return r.processIndentedPartial(child, tkn, parents)
 }
 
-func (r *Renderer) processIndentedPartial(tkn *syntax.Token, parents []contextFrame) (err error) {
+func (r *Renderer) resolveDynamicPartialName(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (name string, ok bool, err error) {
+	if get == nil {
+		return r.resolveReflectedDynamicName(tkn, parents)
+	}
+
+	switch m := r.scalarMap.(type) {
+	case StringMap:
+		val, found := m[tkn.Key]
+		if found {
+			return val, true, nil
+		}
+
+		if tkn.Key == "." || len(parents) == 0 {
+			return "", false, nil
+		}
+
+		return r.extractDynamicName(r.lookupFallback(tkn.Key, parents))
+	case BytesMap:
+		_, found := m[tkn.Key]
+		if found || tkn.Key == "." || len(parents) == 0 {
+			return "", false, nil
+		}
+
+		return r.extractDynamicName(r.lookupFallback(tkn.Key, parents))
+	}
+
+	if val := get(tkn.Key); val != nil {
+		if s, isStr := val.(string); isStr {
+			return s, true, nil
+		}
+
+		return r.extractDynamicName(r.cache.MakeValue(val))
+	}
+
+	if tkn.Key == "." || (!tkn.Path && len(parents) == 0) {
+		return "", false, nil
+	}
+
+	v, found := r.lookupProviderMiss(tkn.Key, get, parents)
+	if !found {
+		return "", false, nil
+	}
+
+	return r.extractDynamicName(v)
+}
+
+func (r *Renderer) resolveReflectedDynamicName(tkn *syntax.Token, parents []contextFrame) (name string, ok bool, err error) {
+	if !tkn.Path && r.value.Kind() == reflect.Map {
+		switch m := r.value.Interface().(type) {
+		case map[string]interface{}:
+			val, found := m[tkn.Key]
+			if found {
+				if s, isStr := val.(string); isStr {
+					return s, true, nil
+				}
+
+				return r.extractDynamicName(r.cache.MakeValue(val))
+			}
+
+			if len(parents) == 0 {
+				return "", false, nil
+			}
+
+			return r.extractDynamicName(r.lookupParentValue(tkn.Key, parents))
+		case map[string]string:
+			val, found := m[tkn.Key]
+			if found {
+				return val, true, nil
+			}
+
+			if len(parents) == 0 {
+				return "", false, nil
+			}
+
+			return r.extractDynamicName(r.lookupParentValue(tkn.Key, parents))
+		case map[string][]byte:
+			_, found := m[tkn.Key]
+			if found || len(parents) == 0 {
+				return "", false, nil
+			}
+
+			return r.extractDynamicName(r.lookupParentValue(tkn.Key, parents))
+		}
+
+		v, found := r.value.LookupKey(tkn.Key)
+		if !found && len(parents) > 0 {
+			v = r.lookupParentValue(tkn.Key, parents)
+		}
+
+		return r.extractDynamicName(v)
+	}
+
+	if tkn.Key == "." {
+		return r.extractDynamicName(r.value)
+	}
+
+	if len(parents) == 0 {
+		return r.extractDynamicName(r.value.LookupResolved(tkn.Key))
+	}
+
+	return r.extractDynamicName(r.lookupReflected(tkn.Key, parents))
+}
+
+func (r *Renderer) extractDynamicName(v data.Value) (name string, ok bool, err error) {
+	if v, ok = v.Indirect(); !ok {
+		return "", false, ErrUnsupportedType
+	}
+
+	if v.Provider() {
+		return "", false, nil
+	}
+
+	if s, found := v.String(); found {
+		return s, true, nil
+	}
+
+	return "", false, nil
+}
+
+func (r *Renderer) processIndentedPartial(child *syntax.Template, tkn *syntax.Token, parents []contextFrame) (err error) {
 	if r.state.indent != "" && !tkn.Standalone {
 		r.emitLineIndent()
 		next := r.state
 		next.indent = ""
 		next.lineStart = nil
 		next.partialDepth++
-		return r.renderContextWithState(tkn.Template, parents, next)
+		return r.renderContextWithState(child, parents, next)
 	}
 
 	lineStart := true
@@ -878,7 +1030,7 @@ func (r *Renderer) processIndentedPartial(tkn *syntax.Token, parents []contextFr
 	next.indent = r.state.indent + tkn.Indent
 	next.lineStart = &lineStart
 	next.partialDepth++
-	if err = r.renderContextWithState(tkn.Template, parents, next); err != nil {
+	if err = r.renderContextWithState(child, parents, next); err != nil {
 		return err
 	}
 
