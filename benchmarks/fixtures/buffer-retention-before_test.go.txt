@@ -1,0 +1,51 @@
+func BenchmarkEncoderBufferRetention(b *testing.B) {
+	var cases = []struct {
+		name    string
+		size    int
+		escaped bool
+	}{
+		{name: "Literal32K", size: 32 * 1024},
+		{name: "Literal64K", size: 64 * 1024},
+		{name: "Literal64KPlusOne", size: 64*1024 + 1},
+		{name: "Literal128K", size: 128 * 1024},
+		{name: "Escaped128K", size: 128 * 1024, escaped: true},
+	}
+	for _, tt := range cases {
+		b.Run(tt.name, func(b *testing.B) {
+			for _, limit := range []int{0} {
+				name := "Default"
+				if limit != 0 {
+					name = "Retain256KiB"
+				}
+				b.Run(name, func(b *testing.B) {
+					payload := strings.Repeat("x", tt.size)
+					source := payload
+					if tt.escaped {
+						source = "{{value}}"
+					}
+					tmpl, err := Parse([]byte(source), "")
+					if err != nil {
+						b.Fatal(err)
+					}
+					data := InterfaceMap{"value": payload}
+					var out bytes.Buffer
+					enc := NewEncoder(&out)
+					if err = enc.Encode(tmpl, data); err != nil {
+						b.Fatal(err)
+					}
+					if out.String() != payload {
+						b.Fatal("incorrect output")
+					}
+					enc.w = io.Discard
+					b.ReportAllocs()
+					b.SetBytes(int64(len(payload)))
+					for b.Loop() {
+						if err = enc.Encode(tmpl, data); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
+			}
+		})
+	}
+}

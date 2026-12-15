@@ -1,0 +1,60 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/mustache
+cpu: Apple M3
+BenchmarkEncoder/Strings        	  696508	       348.4 ns/op	 321.46 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings        	  699980	       349.4 ns/op	 320.55 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings        	  699614	       350.4 ns/op	 319.65 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings        	  705190	       352.3 ns/op	 317.94 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings        	  662190	       353.5 ns/op	 316.82 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap      	 6220677	        38.37 ns/op	 156.39 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap      	 6248162	        38.45 ns/op	 156.06 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap      	 6217119	        38.17 ns/op	 157.19 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap      	 6284408	        38.38 ns/op	 156.34 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap      	 6232302	        38.00 ns/op	 157.88 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap       	 6166257	        38.29 ns/op	 156.71 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap       	 6187114	        38.37 ns/op	 156.38 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap       	 6231789	        38.49 ns/op	 155.89 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap       	 6244897	        38.75 ns/op	 154.85 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap       	 6182851	        38.57 ns/op	 155.58 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers        	 2026351	       116.2 ns/op	 103.23 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers        	 2071962	       115.3 ns/op	 104.10 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers        	 2087646	       115.0 ns/op	 104.37 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers        	 2066916	       115.7 ns/op	 103.70 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers        	 2065208	       114.6 ns/op	 104.68 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100        	   42516	      5688 ns/op	 263.70 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100        	   42187	      5688 ns/op	 263.70 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100        	   42163	      5825 ns/op	 257.50 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100        	   42130	      5687 ns/op	 263.74 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100        	   41856	      5701 ns/op	 263.13 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList  	 1581424	       152.4 ns/op	  78.75 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList  	 1580577	       151.3 ns/op	  79.31 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList  	 1589546	       152.0 ns/op	  78.93 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList  	 1581304	       152.4 ns/op	  78.72 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList  	 1591708	       151.6 ns/op	  79.15 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal32K/Default 	  690886	       549.6 ns/op	59623.20 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal32K/Default 	  772396	       624.7 ns/op	52455.16 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal32K/Default 	  723381	       554.7 ns/op	59076.31 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal32K/Default 	  719083	       523.4 ns/op	62611.08 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal32K/Default 	  709725	       575.6 ns/op	56928.23 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal64K/Default 	  373368	       940.5 ns/op	69682.48 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal64K/Default 	  340176	       966.1 ns/op	67837.42 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal64K/Default 	  399754	       899.8 ns/op	72832.42 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal64K/Default 	  345644	       902.6 ns/op	72606.42 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal64K/Default 	  408246	       889.3 ns/op	73694.63 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderBufferRetention/Literal64KPlusOne/Default         	   57982	      3927 ns/op	16686.97 MB/s	   73847 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Literal64KPlusOne/Default         	   61528	      3908 ns/op	16771.76 MB/s	   73847 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Literal64KPlusOne/Default         	   61478	      3977 ns/op	16477.06 MB/s	   73847 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Literal64KPlusOne/Default         	   60716	      3920 ns/op	16720.31 MB/s	   73847 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Literal64KPlusOne/Default         	   61609	      3896 ns/op	16820.81 MB/s	   73847 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Literal128K/Default               	   33522	      7246 ns/op	18088.52 MB/s	  131197 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Literal128K/Default               	   30820	      7487 ns/op	17507.23 MB/s	  131197 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Literal128K/Default               	   32799	      7339 ns/op	17859.58 MB/s	  131197 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Literal128K/Default               	   32931	      7303 ns/op	17947.75 MB/s	  131197 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Literal128K/Default               	   32898	      7291 ns/op	17976.10 MB/s	  131197 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Escaped128K/Default               	    5348	     45819 ns/op	2860.67 MB/s	  131196 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Escaped128K/Default               	    5396	     45716 ns/op	2867.09 MB/s	  131196 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Escaped128K/Default               	    5178	     45764 ns/op	2864.06 MB/s	  131196 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Escaped128K/Default               	    5347	     45935 ns/op	2853.45 MB/s	  131196 B/op	       3 allocs/op
+BenchmarkEncoderBufferRetention/Escaped128K/Default               	    5395	     46029 ns/op	2847.59 MB/s	  131196 B/op	       3 allocs/op
+PASS
