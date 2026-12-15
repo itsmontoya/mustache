@@ -2,11 +2,23 @@ package mustache
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/itsmontoya/mustache/internal/data"
 	"github.com/itsmontoya/mustache/internal/syntax"
+)
+
+var (
+	// ErrInvalidSyntax identifies invalid templates, including partial-file failures.
+	ErrInvalidSyntax = errors.New("invalid syntax")
+
+	// ErrForEachSet reports a repeated Renderer.ForEach call.
+	ErrForEachSet = errors.New("ForEach has already been called for this renderer")
+
+	// ErrUnsupportedType reports data that cannot be rendered.
+	ErrUnsupportedType = errors.New("unsupported type provided")
 )
 
 // Parse parses source with baseDir as the directory for partial files.
