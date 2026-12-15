@@ -90,7 +90,7 @@ func (r *Renderer) processValue(tkn syntax.Value, get func(string) interface{}) 
 		if !tkn.Path && r.value.Kind() == reflect.Map {
 			return r.processMapValue(tkn)
 		}
-		return r.writeReflected(tkn, r.value.Lookup(tkn.Key))
+		return r.writeReflected(tkn, r.value.LookupResolved(tkn.Key))
 	}
 
 	switch m := r.scalarMap.(type) {
@@ -116,7 +116,7 @@ func (r *Renderer) processMapValue(tkn syntax.Value) (err error) {
 		r.writeBytes(m[tkn.Key], tkn.Escape)
 		return nil
 	}
-	return r.writeReflected(tkn, r.value.Lookup(tkn.Key))
+	return r.writeReflected(tkn, r.value.LookupResolved(tkn.Key))
 }
 
 func (r *Renderer) writeValue(tkn syntax.Value, value interface{}) (err error) {
@@ -193,7 +193,7 @@ func (r *Renderer) lookup(key string, get func(string) interface{}) (out data.Va
 		return out, ErrUnsupportedType
 	}
 
-	return r.value.Lookup(key), nil
+	return r.value.LookupResolved(key), nil
 }
 
 func (r *Renderer) processSection(tkn syntax.Section, get func(string) interface{}) (err error) {

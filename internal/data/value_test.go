@@ -198,3 +198,50 @@ func Test_Value_Append(t *testing.T) {
 		})
 	}
 }
+
+func Test_Value_LookupResolved(t *testing.T) {
+	c := NewCache(reflect.TypeFor[fmt.Stringer]())
+	text := "Go"
+	var boxed interface{} = &text
+	var tests = []struct {
+		name, key   string
+		value, want interface{}
+	}{
+		{name: "field", key: "Name", value: struct{ Name string }{"Go"}, want: "Go"},
+		{name: "current", key: ".", value: &text, want: "Go"},
+		{name: "nil current", key: "."},
+		{name: "nil key", key: "missing"},
+		{name: "provider", key: "Name", value: time.Second},
+		{name: "provider current", key: ".", value: time.Second, want: time.Second},
+		{name: "nested pointer", key: "Item.Name", value: struct{ Item *struct{ Name string } }{&struct{ Name string }{"Go"}}, want: "Go"},
+		{name: "nested interface", key: "Item", value: map[string]interface{}{"Item": boxed}, want: &text},
+		{name: "nested map", key: "Item.Name", value: map[string]interface{}{"Item": map[string]string{"Name": "Go"}}, want: "Go"},
+		{name: "exact nil", key: "Item.Name", value: map[string]interface{}{"Item.Name": nil, "Item": map[string]string{"Name": "hidden"}}},
+		{name: "scalar", key: "Name", value: 42},
+		{name: "missing dotted", key: "Item.Name", value: struct{ Name string }{"Go"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v, ok := c.MakeValue(tt.value).Indirect()
+			if !ok {
+				t.Fatal("invalid context")
+			}
+			if got := v.LookupResolved(tt.key).Interface(); !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("LookupResolved = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_Value_LookupUnresolvedContext(t *testing.T) {
+	c := NewCache(reflect.TypeFor[fmt.Stringer]())
+	n := 42
+	if got := c.MakeValue(&n).Lookup(".").Interface(); got != &n {
+		t.Fatalf("current context = %v, want original pointer", got)
+	}
+	var cycle interface{}
+	cycle = &cycle
+	if got := c.MakeValue(cycle).Lookup("Name").Interface(); got != nil {
+		t.Fatalf("cycle lookup = %v, want missing", got)
+	}
+}
