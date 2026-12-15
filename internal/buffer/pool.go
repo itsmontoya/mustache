@@ -10,8 +10,15 @@ const maxRetainedCapacity = 64 * 1024
 
 // NewPool creates a pool whose buffers have at least size bytes of capacity.
 func NewPool(size int) (out *Pool) {
+	return NewPoolWithLimit(size, max(size, maxRetainedCapacity))
+}
+
+// NewPoolWithLimit creates a pool with an explicit retained-capacity limit.
+// Initial capacity requests are clamped to limit. Both arguments must be nonnegative.
+func NewPoolWithLimit(size, limit int) (out *Pool) {
 	out = new(Pool)
-	out.maxCapacity = max(size, maxRetainedCapacity)
+	out.maxCapacity = limit
+	size = min(size, limit)
 	out.pool.New = func() interface{} {
 		buf := new(bytes.Buffer)
 		buf.Grow(size)

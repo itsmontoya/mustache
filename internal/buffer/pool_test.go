@@ -1,6 +1,7 @@
 package buffer
 
 import (
+	"bytes"
 	"strconv"
 	"strings"
 	"testing"
@@ -66,5 +67,31 @@ func Test_Pool_GetPut(t *testing.T) {
 		}
 
 		pool.Put(buf)
+	}
+}
+
+func Test_Pool_ExplicitLimit(t *testing.T) {
+	for _, limit := range []int{0, 1, 64, 64 * 1024, 256 * 1024} {
+		t.Run(strconv.Itoa(limit), func(t *testing.T) {
+			pool := NewPoolWithLimit(32, limit)
+			if pool.maxCapacity != limit {
+				t.Fatal("explicit limit changed")
+			}
+			buf := pool.Get()
+			if buf.Cap() < min(32, limit) {
+				t.Fatal("initial request was not respected")
+			}
+			// A fresh empty buffer makes oversized retention observable even
+			// when the allocator rounds small capacity requests upward.
+			pool.pool.New = func() interface{} { return new(bytes.Buffer) }
+			buf.Grow(limit + 1)
+			buf.WriteString("oversized")
+			pool.Put(buf)
+			buf = pool.Get()
+			if buf.Len() != 0 || buf.Cap() > limit {
+				t.Fatalf("returned buffer length/capacity = %d/%d", buf.Len(), buf.Cap())
+			}
+			pool.Put(buf)
+		})
 	}
 }
