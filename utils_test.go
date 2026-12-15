@@ -215,6 +215,10 @@ func BenchmarkEscaping(b *testing.B) {
 		in   string
 		want string
 	}{
+		{name: "Empty"},
+		{name: "OnePlain", in: "x", want: "x"},
+		{name: "ShortPlain", in: "Gopher", want: "Gopher"},
+		{name: "ShortDense", in: "<&>", want: "&#60;&#38;&#62;"},
 		{name: "Plain", in: strings.Repeat("text ", 128), want: strings.Repeat("text ", 128)},
 		{name: "Sparse", in: strings.Repeat("text ", 128) + "<", want: strings.Repeat("text ", 128) + "&#60;"},
 		{name: "Dense", in: strings.Repeat("<&>", 128), want: strings.Repeat("&#60;&#38;&#62;", 128)},
@@ -241,5 +245,27 @@ func benchmarkEscaping[T ~string | ~[]byte](b *testing.B, in T, want string) {
 	for i := 0; i < b.N; i++ {
 		buf.Reset()
 		writeEscaped(&buf, in)
+	}
+}
+
+func Test_escapeTable(t *testing.T) {
+	for i := 0; i < 256; i++ {
+		b := byte(i)
+		var want string
+		switch b {
+		case '\'':
+			want = "&#39;"
+		case '"':
+			want = "&#34;"
+		case '&':
+			want = "&#38;"
+		case '<':
+			want = "&#60;"
+		case '>':
+			want = "&#62;"
+		}
+		if got := escapedByte(b); got != want {
+			t.Fatalf("escape byte %d = %q, want %q", i, got, want)
+		}
 	}
 }
