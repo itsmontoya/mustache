@@ -937,3 +937,190 @@ func Test_Encoder_EncodeProviderListReuse(t *testing.T) {
 		t.Fatalf("reuse = %q", w.data)
 	}
 }
+
+func Test_Encoder_SetBufferRetentionLimit(t *testing.T) {
+	enc := NewEncoder(io.Discard)
+	if err := enc.SetBufferRetentionLimit(256 * 1024); err != nil {
+		t.Fatal(err)
+	}
+	configured := enc.bp
+	if configured == nil {
+		t.Fatal("positive limit did not select an encoder pool")
+	}
+	if err := enc.SetBufferRetentionLimit(-1); err == nil {
+		t.Fatal("negative capacity accepted")
+	}
+	if enc.bp != configured {
+		t.Fatal("invalid limit changed the configuration")
+	}
+	if err := enc.SetBufferRetentionLimit(0); err != nil {
+		t.Fatal(err)
+	}
+	if enc.bp != nil {
+		t.Fatal("zero did not restore the default pool")
+	}
+}
+
+func Test_Encoder_EncodeBufferRetention(t *testing.T) {
+	var cases = []struct {
+		name, source, want string
+		data               interface{}
+	}{
+		{name: "small", source: "{{value}}", data: InterfaceMap{"value": "Go"}, want: "Go"},
+		{name: "boundary", source: strings.Repeat("x", 64*1024), data: InterfaceMap{}, want: strings.Repeat("x", 64*1024)},
+		{name: "above boundary", source: strings.Repeat("x", 64*1024+1), data: InterfaceMap{}, want: strings.Repeat("x", 64*1024+1)},
+		{name: "large literal", source: strings.Repeat("x", 128*1024), data: InterfaceMap{}, want: strings.Repeat("x", 128*1024)},
+		{name: "escape expansion", source: "{{value}}", data: InterfaceMap{"value": strings.Repeat("<", 16*1024)}, want: strings.Repeat("&#60;", 16*1024)},
+	}
+	for _, limit := range []int{0, 1, 64 * 1024, 256 * 1024} {
+		t.Run(strconv.Itoa(limit), func(t *testing.T) {
+			var out bytes.Buffer
+			enc := NewEncoder(&out)
+			if err := enc.SetBufferRetentionLimit(limit); err != nil {
+				t.Fatal(err)
+			}
+			for _, tt := range cases {
+				t.Run(tt.name, func(t *testing.T) {
+					tmpl, err := Parse([]byte(tt.source), "")
+					if err != nil {
+						t.Fatal(err)
+					}
+					original := tmpl.bp
+					out.Reset()
+					if err = enc.Encode(tmpl, tt.data); err != nil {
+						t.Fatal(err)
+					}
+					if out.String() != tt.want {
+						t.Fatal("incorrect output")
+					}
+					if tmpl.bp != original {
+						t.Fatal("encoder changed the shared template pool")
+					}
+				})
+			}
+		})
+	}
+}
+
+func Test_Encoder_EncodeBufferRetentionErrors(t *testing.T) {
+	tmpl, err := Parse([]byte("before{{value}}after"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := outputWriter{limit: -1, data: []byte("prefix:")}
+	enc := NewEncoder(&w)
+	if err = enc.SetBufferRetentionLimit(256 * 1024); err != nil {
+		t.Fatal(err)
+	}
+	if err = enc.Encode(tmpl, InterfaceMap{"value": make(chan int)}); err != ErrUnsupportedType {
+		t.Fatalf("render error = %v", err)
+	}
+	if w.calls != 0 || string(w.data) != "prefix:" {
+		t.Fatal("rendering error changed the writer")
+	}
+	if err = enc.Encode(tmpl, InterfaceMap{"value": "valid"}); err != nil {
+		t.Fatal(err)
+	}
+	if string(w.data) != "prefix:beforevalidafter" {
+		t.Fatal("encoder did not recover after rendering failure")
+	}
+	w.limit = 1
+	if err = enc.Encode(tmpl, InterfaceMap{"value": "valid"}); !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("short write = %v", err)
+	}
+	writeErr := errors.New("writer failed")
+	w.limit = -1
+	w.err = writeErr
+	if err = enc.Encode(tmpl, InterfaceMap{"value": "valid"}); !errors.Is(err, writeErr) {
+		t.Fatalf("write failure = %v", err)
+	}
+}
+
+func Test_Encoder_EncodeBufferRetentionConcurrent(t *testing.T) {
+	source := strings.Repeat("x", 128*1024)
+	tmpl, err := Parse([]byte(source), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var out bytes.Buffer
+			enc := NewEncoder(&out)
+			if setErr := enc.SetBufferRetentionLimit(256 * 1024); setErr != nil {
+				t.Error(setErr)
+				return
+			}
+			for j := 0; j < 4; j++ {
+				out.Reset()
+				if encodeErr := enc.Encode(tmpl, InterfaceMap{}); encodeErr != nil {
+					t.Error(encodeErr)
+					return
+				}
+				if out.String() != source {
+					t.Error("incorrect concurrent output")
+					return
+				}
+			}
+		}()
+	}
+
+	wg.Wait()
+}
+
+func BenchmarkEncoderBufferRetention(b *testing.B) {
+	var cases = []struct {
+		name    string
+		size    int
+		escaped bool
+	}{
+		{name: "Literal32K", size: 32 * 1024},
+		{name: "Literal64K", size: 64 * 1024},
+		{name: "Literal64KPlusOne", size: 64*1024 + 1},
+		{name: "Literal128K", size: 128 * 1024},
+		{name: "Escaped128K", size: 128 * 1024, escaped: true},
+	}
+	for _, tt := range cases {
+		b.Run(tt.name, func(b *testing.B) {
+			for _, limit := range []int{0, 256 * 1024} {
+				name := "Default"
+				if limit != 0 {
+					name = "Retain256KiB"
+				}
+				b.Run(name, func(b *testing.B) {
+					payload := strings.Repeat("x", tt.size)
+					source := payload
+					if tt.escaped {
+						source = "{{value}}"
+					}
+					tmpl, err := Parse([]byte(source), "")
+					if err != nil {
+						b.Fatal(err)
+					}
+					data := InterfaceMap{"value": payload}
+					var out bytes.Buffer
+					enc := NewEncoder(&out)
+					if err = enc.SetBufferRetentionLimit(limit); err != nil {
+						b.Fatal(err)
+					}
+					if err = enc.Encode(tmpl, data); err != nil {
+						b.Fatal(err)
+					}
+					if out.String() != payload {
+						b.Fatal("incorrect output")
+					}
+					enc.w = io.Discard
+					b.ReportAllocs()
+					b.SetBytes(int64(len(payload)))
+					for b.Loop() {
+						if err = enc.Encode(tmpl, data); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
+			}
+		})
+	}
+}

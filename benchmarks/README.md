@@ -67,3 +67,5 @@ Step 2: [Escape character table](ESCAPE-TABLE.md) records the change, before/aft
 Step 3: [Provider list renderer reuse](PROVIDER-RENDERERS.md) records the change, before/after samples, guard workloads, and reproduction command.
 
 Step 4: [Resolved context lookups](RESOLVED-LOOKUPS.md) records the change, before/after samples, guard workloads, and reproduction command.
+
+Step 5: [Opt-in encoder buffer retention](BUFFER-RETENTION.md) records the change, before/after samples, guard workloads, and reproduction command.
