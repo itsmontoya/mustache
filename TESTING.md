@@ -13,7 +13,7 @@ Tests assert rendered output, supported value conversions, section behavior, syn
 
 Coverage uses `-coverpkg=./...` so public API tests also exercise the internal parser and buffer package counters. Use the `total` reported by `go tool cover -func` for combined library coverage; individual test binaries may report a lower percentage because each one exercises only part of the library.
 
-Combined statement coverage is **100.0% (709 of 709 statements)**.
+Combined statement coverage is **100.0% (703 of 703 statements)**.
 
 Focused tests cover nil-provider rejection without changing buffered output and rejection of an unexported field by the private field lookup helper. A direct parser-helper test supplies a section body without its enclosing opening tag to exercise the legacy boundary fallback, checking nested sections, cursor-relative positions, and missing closing tags. These helper tests supplement public API tests; the coverage result uses no exclusions. Statement coverage does not establish complete syntax conformance or coverage of every possible input.
 

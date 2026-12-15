@@ -100,37 +100,26 @@ func writeEscaped[T ~string | ~[]byte](buf *bytes.Buffer, in T) {
 	buf.Write(out)
 }
 
+// escapeTable is read-only after initialization; all replacements are five bytes.
+var escapeTable = [256]string{
+	'\'': "&#39;", '"': "&#34;", '&': "&#38;", '<': "&#60;", '>': "&#62;",
+}
+
 func escapedSize[T ~string | ~[]byte](in T) (start, size int) {
 	start, size = -1, len(in)
 	for i := 0; i < len(in); i++ {
-		switch in[i] {
-		case '\'', '"', '&', '<', '>':
+		if escapeTable[in[i]] != "" {
 			if start == -1 {
 				start = i
 			}
-
 			size += 4
 		}
 	}
-
 	return start, size
 }
 
 func escapedByte(b byte) (out string) {
-	switch b {
-	case '\'':
-		return "&#39;"
-	case '"':
-		return "&#34;"
-	case '&':
-		return "&#38;"
-	case '<':
-		return "&#60;"
-	case '>':
-		return "&#62;"
-	default:
-		return ""
-	}
+	return escapeTable[b]
 }
 
 func getValueBytes(value interface{}, dst []byte) (b []byte, ok, invalid bool) {

@@ -61,3 +61,5 @@ go test -run '^$' -bench '^BenchmarkEncoderParallel$' -benchmem -benchtime=200ms
 ```
 
 Step 1: [Direct scalar map lookups](SCALAR-MAPS.md) records the change, before/after samples, guard workloads, and reproduction command.
+
+Step 2: [Escape character table](ESCAPE-TABLE.md) records the change, before/after samples, guard workloads, and reproduction command.
