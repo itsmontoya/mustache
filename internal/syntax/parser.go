@@ -2,7 +2,6 @@ package syntax
 
 import (
 	"bytes"
-	"path/filepath"
 	"strings"
 )
 
@@ -431,8 +430,7 @@ func (p *parser) consumePartialClosing(b byte) {
 	}
 
 	var child *Template
-	name := filepath.Join(p.baseDir, p.key)
-	if child, p.err = p.partials.load(name, p.baseDir); p.err != nil {
+	if child, p.err = p.partials.load(p.baseDir, p.key); p.err != nil {
 		p.state = stateError
 		return
 	}

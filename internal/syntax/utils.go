@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 )
 
 // ErrInvalidSyntax reports an invalid template.
@@ -140,9 +141,15 @@ func isWhiteSpace(b byte) (out bool) {
 	return b == charSpace || b == charNewline || b == charTab
 }
 
-func loadPartial(name string) (source []byte, err error) {
+func loadPartial(baseDir, key string) (source []byte, err error) {
+	root := baseDir
+	if root == "" {
+		root = "."
+	}
+
+	name := filepath.Join(baseDir, key)
 	var f *os.File
-	if f, err = os.Open(name); err != nil {
+	if f, err = os.OpenInRoot(root, key); err != nil {
 		return nil, fmt.Errorf("open partial %q: %w", name, err)
 	}
 
