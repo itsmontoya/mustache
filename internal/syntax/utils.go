@@ -130,13 +130,13 @@ func scanSections(in []byte, stack []int, emit func(int, int, int) bool) {
 	}
 }
 
-func isChar(b byte) bool {
+func isChar(b byte) (out bool) {
 	return (b >= lowerCaseStart && b <= lowerCaseEnd) ||
 		(b >= upperCaseStart && b <= upperCaseEnd) ||
 		(b >= '0' && b <= '9') || b == '_'
 }
 
-func isWhiteSpace(b byte) bool {
+func isWhiteSpace(b byte) (out bool) {
 	return b == charSpace || b == charNewline || b == charTab
 }
 

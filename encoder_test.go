@@ -930,6 +930,7 @@ func Test_Encoder_EncodeScalarMapReuse(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+
 	stringsMap["v"] = "changed"
 	bytesMap["v"][0] = 'S'
 	out.Reset()
@@ -1010,6 +1011,7 @@ func Test_Encoder_EncodeProviderListReuse(t *testing.T) {
 			}
 		})
 	}
+
 	tmpl, err := Parse([]byte("before{{#.}}{{Name}}{{/.}}"), "")
 	if err != nil {
 		t.Fatal(err)
