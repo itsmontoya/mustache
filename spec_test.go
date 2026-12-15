@@ -29,6 +29,9 @@ func TestMustacheSpec(t *testing.T) {
 		"sections.json",
 		"inverted.json",
 		"partials.json",
+		"~lambdas.json",
+		"~dynamic-names.json",
+		"~inheritance.json",
 	}
 
 	for _, name := range files {
@@ -53,6 +56,10 @@ func runSpecFile(t *testing.T, name string) {
 
 	for _, tc := range spec.Tests {
 		t.Run(tc.Name, func(t *testing.T) {
+			if name == "~lambdas.json" {
+				resolveSpecLambdas(t, tc.Name, tc.Data)
+			}
+
 			var (
 				tmpl     *Template
 				parseErr error
@@ -78,6 +85,62 @@ func runSpecFile(t *testing.T, name string) {
 				t.Errorf("%s:\ntemplate: %q\ngot:      %q\nwant:     %q", tc.Desc, tc.Template, got, tc.Expected)
 			}
 		})
+	}
+}
+
+func resolveSpecLambdas(t *testing.T, testName string, data interface{}) {
+	t.Helper()
+
+	m, ok := data.(map[string]interface{})
+	if !ok {
+		return
+	}
+
+	raw, ok := m["lambda"].(map[string]interface{})
+	if !ok || raw["__tag__"] != "code" {
+		return
+	}
+
+	m["lambda"] = specLambda(t, testName)
+}
+
+func specLambda(t *testing.T, name string) (fn interface{}) {
+	t.Helper()
+
+	switch name {
+	case "Interpolation":
+		return func() string { return "world" }
+	case "Interpolation - Expansion":
+		return func() string { return "{{planet}}" }
+	case "Interpolation - Alternate Delimiters":
+		return func() string { return "|planet| => {{planet}}" }
+	case "Interpolation - Multiple Calls":
+		g := 0
+		return func() interface{} {
+			g++
+			return g
+		}
+	case "Escaping":
+		return func() string { return ">" }
+	case "Section":
+		return func(text string) string {
+			if text == "{{x}}" {
+				return "yes"
+			}
+
+			return "no"
+		}
+	case "Section - Expansion":
+		return func(text string) string { return text + "{{planet}}" + text }
+	case "Section - Alternate Delimiters":
+		return func(text string) string { return text + "{{planet}} => |planet|" + text }
+	case "Section - Multiple Calls":
+		return func(text string) string { return "__" + text + "__" }
+	case "Inverted Section":
+		return func(text string) string { return "" }
+	default:
+		t.Fatalf("unhandled lambda spec test %q", name)
+		return nil
 	}
 }
 

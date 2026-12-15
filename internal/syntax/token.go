@@ -14,6 +14,10 @@ const (
 	KindInvertedSection
 	// KindPartial includes a child template without applying section truthiness.
 	KindPartial
+	// KindBlock defines a named overridable block with default content.
+	KindBlock
+	// KindParent includes a parent template with optional block overrides.
+	KindParent
 )
 
 // Token represents a parsed template element in a contiguous token slice.
@@ -22,11 +26,17 @@ type Token struct {
 	Escape bool
 	// Path distinguishes dotted keys, including the current-context key.
 	Path            bool
+	Dynamic         bool
 	Standalone      bool
 	CloseStandalone bool
 	Start           int
 	End             int
 	Key             string
 	Indent          string
-	Template        *Template
+	CloseNewline    string
+	// OpenDelim and CloseDelim store custom delimiters active at open tags.
+	OpenDelim  string
+	CloseDelim string
+	Template   *Template
+	Blocks     map[string]*Template
 }

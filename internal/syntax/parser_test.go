@@ -35,19 +35,66 @@ func TestParse(t *testing.T) {
 		{
 			name:   "comment inside section",
 			source: "{{#a}}{{! {{/a} {{#b}}ok{{/a}}",
-			tokens: []Token{{Kind: KindSection, Key: "a", Template: &Template{Source: []byte("{{#a}}{{! {{/a} {{#b}}ok{{/a}}"), Tokens: []Token{{Kind: KindText, Start: 22, End: 24}}}}},
+			tokens: []Token{{Kind: KindSection, Key: "a", Start: 6, End: 24, Template: &Template{Source: []byte("{{#a}}{{! {{/a} {{#b}}ok{{/a}}"), Tokens: []Token{{Kind: KindText, Start: 22, End: 24}}}}},
 		},
 		{name: "adjacent", source: "{{a}}{{b}}", tokens: []Token{{Kind: KindValue, Key: "a", Escape: true}, {Kind: KindValue, Key: "b", Escape: true}}},
 		{name: "single braces", source: "a{b}c{", tokens: []Token{{Kind: KindText, Start: 0, End: 6}}},
 		{
 			name:   "section",
 			source: "{{#show}}ok{{/show}}",
-			tokens: []Token{{Kind: KindSection, Key: "show", Template: &Template{Source: []byte("{{#show}}ok{{/show}}"), Tokens: []Token{{Kind: KindText, Start: 9, End: 11}}}}},
+			tokens: []Token{{Kind: KindSection, Key: "show", Start: 9, End: 11, Template: &Template{Source: []byte("{{#show}}ok{{/show}}"), Tokens: []Token{{Kind: KindText, Start: 9, End: 11}}}}},
 		},
 		{
 			name:   "inverted section",
 			source: "{{^show}}no{{/show}}",
 			tokens: []Token{{Kind: KindInvertedSection, Key: "show", Template: &Template{Source: []byte("{{^show}}no{{/show}}"), Tokens: []Token{{Kind: KindText, Start: 9, End: 11}}}}},
+		},
+		{
+			name:   "dynamic partial",
+			source: "{{>*dynamic}}",
+			tokens: []Token{{Kind: KindPartial, Dynamic: true, Standalone: true, Key: "dynamic"}},
+		},
+		{
+			name:   "dynamic partial whitespace",
+			source: "{{> \t* \tdynamic \n}}",
+			tokens: []Token{{Kind: KindPartial, Dynamic: true, Standalone: true, Key: "dynamic"}},
+		},
+		{
+			name:   "dynamic partial dotted",
+			source: "{{>*foo.bar.baz}}",
+			tokens: []Token{{Kind: KindPartial, Path: true, Dynamic: true, Standalone: true, Key: "foo.bar.baz"}},
+		},
+		{
+			name:   "dynamic partial dot",
+			source: "{{>*.}}",
+			tokens: []Token{{Kind: KindPartial, Path: true, Dynamic: true, Standalone: true, Key: "."}},
+		},
+		{
+			name:   "dynamic partial double star",
+			source: "{{>**dynamic}}",
+			tokens: []Token{{Kind: KindPartial, Dynamic: true, Standalone: true, Key: "*dynamic"}},
+		},
+		{
+			name:   "dynamic partial dotted star",
+			source: "{{>*foo.*bar}}",
+			tokens: []Token{{Kind: KindPartial, Path: true, Dynamic: true, Standalone: true, Key: "foo.*bar"}},
+		},
+		{
+			name:   "inline block",
+			source: "{{$title}}default{{/title}}",
+			tokens: []Token{{Kind: KindBlock, Key: "title", Template: &Template{Source: []byte("{{$title}}default{{/title}}"), Tokens: []Token{{Kind: KindText, Start: 10, End: 17}}}}},
+		},
+		{
+			name:   "dynamic parent",
+			source: "{{<*parent}}{{$a}}hi{{/a}}{{/*parent}}",
+			tokens: []Token{{
+				Kind:    KindParent,
+				Dynamic: true,
+				Key:     "parent",
+				Blocks: map[string]*Template{
+					"a": {Source: []byte("{{<*parent}}{{$a}}hi{{/a}}{{/*parent}}"), Tokens: []Token{{Kind: KindText, Start: 18, End: 20}}},
+				},
+			}},
 		},
 	}
 
@@ -124,6 +171,7 @@ func TestParseMaxSectionDepth(t *testing.T) {
 		{name: "section at limit", open: "{{#x}}", depth: maxSectionDepth, valid: true},
 		{name: "section over limit", open: "{{#x}}", depth: maxSectionDepth + 1},
 		{name: "inverted over limit", open: "{{^x}}", depth: maxSectionDepth + 1},
+		{name: "block over limit", open: "{{$x}}", depth: maxSectionDepth + 1},
 	}
 
 	for _, tt := range tests {
@@ -165,7 +213,7 @@ func TestParseCustomDelimiters(t *testing.T) {
 			tokens: []Token{
 				{Kind: KindValue, Key: "a", Escape: true},
 				{Kind: KindValue, Key: "b", Escape: false},
-				{Kind: KindSection, Key: "c", Template: &Template{
+				{Kind: KindSection, Key: "c", Start: 20, End: 21, OpenDelim: "[", CloseDelim: "]", Template: &Template{
 					Source: []byte("{{=[ ]=}}[a][&b][#c]x[/c]"),
 					Tokens: []Token{{Kind: KindText, Start: 20, End: 21}},
 				}},
@@ -192,6 +240,13 @@ func TestParseCustomDelimiters(t *testing.T) {
 			tokens: []Token{
 				{Kind: KindValue, Key: "foo-bar", Escape: true},
 				{Kind: KindValue, Key: "ok?", Escape: true},
+			},
+		},
+		{
+			name:   "custom delimiters dynamic partial",
+			source: "{{=<% %>=}}<%>*dynamic%>",
+			tokens: []Token{
+				{Kind: KindPartial, Dynamic: true, Key: "dynamic"},
 			},
 		},
 	}
@@ -240,6 +295,27 @@ func TestParseStandalonePartialIndent(t *testing.T) {
 	if tmpl.Tokens[3].Kind != KindPartial || tmpl.Tokens[3].Indent != "" {
 		t.Errorf("inline partial = %#v, want empty indent", tmpl.Tokens[3])
 	}
+
+	dyn, err := Parse([]byte("a\n  \t{{>*item}}\nb\n{{>*item}}c"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(dyn.Tokens) != 5 {
+		t.Fatalf("dynamic token count = %d, want 5: %#v", len(dyn.Tokens), dyn.Tokens)
+	}
+
+	if got := string(dyn.Source[dyn.Tokens[0].Start:dyn.Tokens[0].End]); got != "a\n" {
+		t.Errorf("dynamic first text = %q, want %q", got, "a\n")
+	}
+
+	if !dyn.Tokens[1].Dynamic || !dyn.Tokens[1].Standalone || dyn.Tokens[1].Indent != "  \t" || dyn.Tokens[1].Key != "item" || dyn.Tokens[1].Template != nil {
+		t.Errorf("standalone dynamic partial = %#v", dyn.Tokens[1])
+	}
+
+	if dyn.Tokens[3].Dynamic != true || dyn.Tokens[3].Standalone || dyn.Tokens[3].Indent != "" || dyn.Tokens[3].Key != "item" {
+		t.Errorf("inline dynamic partial = %#v", dyn.Tokens[3])
+	}
 }
 
 func TestParseInvalidSyntax(t *testing.T) {
@@ -282,6 +358,13 @@ func TestParseInvalidSyntax(t *testing.T) {
 		{name: "partial character", src: "{{>a!}} tail"},
 		{name: "partial after whitespace", src: "{{>a x}} tail"},
 		{name: "partial closing", src: "{{>a}x} tail"},
+		{name: "partial empty", src: "{{>}} tail"},
+		{name: "dynamic partial empty", src: "{{>*}} tail"},
+		{name: "dynamic partial blank", src: "{{> * }} tail"},
+		{name: "dynamic partial character", src: "{{>*a!}} tail"},
+		{name: "dynamic partial after whitespace", src: "{{>*a x}} tail"},
+		{name: "dynamic partial slash", src: "{{>*a/b}} tail"},
+		{name: "dynamic partial closing", src: "{{>*a}x} tail"},
 		{name: "delimiter empty", src: "{{=}} tail"},
 		{name: "delimiter blank", src: "{{==}} tail"},
 		{name: "delimiter equals only", src: "{{===}} tail"},
@@ -292,6 +375,24 @@ func TestParseInvalidSyntax(t *testing.T) {
 		{name: "delimiter trailing space", src: "{{=a b = }} tail"},
 		{name: "delimiter leading space", src: "{{ =a b=}} tail"},
 		{name: "delimiter unclosed", src: "{{=a b tail"},
+		{name: "block empty", src: "{{$}} tail"},
+		{name: "block character", src: "{{$a!}}x{{/a}} tail"},
+		{name: "block missing end", src: "{{$a}}body"},
+		{name: "block mismatched end", src: "{{$a}}body{{/b}}"},
+		{name: "parent empty", src: "{{<}} tail"},
+		{name: "parent character", src: "{{<a!}}x{{/a}} tail"},
+		{name: "parent missing end", src: "{{<a}}body"},
+		{name: "parent mismatched end", src: "{{<a}}body{{/b}}"},
+		{name: "dynamic parent empty", src: "{{<*}}{{/*}}"},
+		{name: "dynamic parent blank", src: "{{< * }}{{/*}}"},
+		{name: "dynamic parent slash", src: "{{<*a/b}}{{/*a/b}}"},
+		{name: "dynamic parent missing star close", src: "{{<*a}}body{{/a}}"},
+		{name: "static parent unexpected star close", src: "{{<a>}}body{{/*a}}"},
+		{name: "static parent unexpected star close two", src: "{{<a}}body{{/*a}}"},
+		{name: "parent max depth", src: strings.Repeat("{{<p}}", maxSectionDepth+1)},
+		{name: "standalone block followed by unclosed tag", src: "{{$a}}{{!unclosed"},
+		{name: "standalone block followed by newline before sigil", src: "{{$a}}{{\n!c}}"},
+		{name: "standalone block invalid body after multiline comment", src: "{{$a}}{{!multi\nline}}{{@}}{{/a}}"},
 	}
 
 	for _, tt := range tests {
@@ -336,6 +437,13 @@ func TestParseInvalidFinalByte(t *testing.T) {
 		"{{>a!",
 		"{{>a x",
 		"{{>a}x",
+		"{{>*",
+		"{{>*dynamic",
+		"{{>*a!",
+		"{{>*a x",
+		"{{<parent",
+		"{{$a}}{{",
+		"{{$a}}{{   ",
 	}
 
 	for _, src := range sources {
@@ -475,6 +583,115 @@ func TestParseWithPartials(t *testing.T) {
 
 		if tmpl.Tokens[1].Standalone || tmpl.Tokens[1].CloseStandalone {
 			t.Errorf("second section standalone flags = (%t, %t), want (false, false)", tmpl.Tokens[1].Standalone, tmpl.Tokens[1].CloseStandalone)
+		}
+	})
+
+	t.Run("raw section span before standalone stripping", func(t *testing.T) {
+		src := "  {{#lambda}}\n  {{x}}\n  {{/lambda}}\n"
+		tmpl, err := Parse([]byte(src), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 1 {
+			t.Fatalf("token count = %d, want 1", len(tmpl.Tokens))
+		}
+
+		sec := tmpl.Tokens[0]
+		if got := string(tmpl.Source[sec.Start:sec.End]); got != "\n  {{x}}\n  " {
+			t.Errorf("raw section span = %q, want %q", got, "\n  {{x}}\n  ")
+		}
+	})
+}
+
+func TestParseWithDelimiters(t *testing.T) {
+	t.Run("custom delimiters with partials", func(t *testing.T) {
+		partials := map[string][]byte{"p": []byte("{{name}}")}
+		tmpl, err := ParseWithDelimiters([]byte("|name||>p|"), "|", "|", partials, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 2 || tmpl.Tokens[0].Kind != KindValue || tmpl.Tokens[1].Kind != KindPartial {
+			t.Fatalf("tokens = %#v, want value and partial", tmpl.Tokens)
+		}
+	})
+
+	t.Run("custom delimiters with baseDir", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "item"), []byte("{{name}}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		tmpl, err := ParseWithDelimiters([]byte("<%name%><%>item%>"), "<%", "%>", nil, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 2 || tmpl.Tokens[0].Kind != KindValue || tmpl.Tokens[1].Kind != KindPartial {
+			t.Fatalf("tokens = %#v, want value and partial", tmpl.Tokens)
+		}
+	})
+
+	t.Run("default delimiters", func(t *testing.T) {
+		tmpl, err := ParseWithDelimiters([]byte("{{name}}"), "", "", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 1 || tmpl.Tokens[0].Key != "name" {
+			t.Fatalf("tokens = %#v, want value name", tmpl.Tokens)
+		}
+	})
+
+	t.Run("invalid delimiters", func(t *testing.T) {
+		var tests = []struct {
+			open  string
+			close string
+		}{
+			{open: "|", close: ""},
+			{open: "", close: "|"},
+			{open: "=a", close: "|"},
+			{open: "|", close: "a b"},
+		}
+
+		for _, tt := range tests {
+			if _, err := ParseWithDelimiters([]byte("x"), tt.open, tt.close, nil, ""); !errors.Is(err, ErrInvalidSyntax) {
+				t.Errorf("ParseWithDelimiters(%q, %q) = %v, want ErrInvalidSyntax", tt.open, tt.close, err)
+			}
+		}
+	})
+}
+
+func TestParserInternalEdges(t *testing.T) {
+	t.Run("standalone block followed by multiline comment", func(t *testing.T) {
+		tmpl, err := Parse([]byte("{{$a}}{{!multi\nline}}{{/a}}"), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 1 || tmpl.Tokens[0].Kind != KindBlock || tmpl.Tokens[0].Standalone {
+			t.Fatalf("tokens = %#v, want non-standalone block", tmpl.Tokens)
+		}
+	})
+
+	t.Run("buildClosedToken unsupported kind", func(t *testing.T) {
+		p := newParser(nil, "")
+		if _, err := p.buildClosedToken(&sectionFrame{kind: KindValue}, 0, 0, "", false); !errors.Is(err, ErrInvalidSyntax) {
+			t.Fatalf("buildClosedToken = %v, want ErrInvalidSyntax", err)
+		}
+	})
+
+	t.Run("buildBlockToken reparse error", func(t *testing.T) {
+		p := newParser([]byte("  {{"), "")
+		frame := sectionFrame{
+			kind:       KindBlock,
+			key:        "b",
+			standalone: true,
+			bodyStart:  0,
+		}
+		if _, err := p.buildBlockToken(&frame, Template{}, 4, "", false); !errors.Is(err, ErrInvalidSyntax) {
+			t.Fatalf("buildBlockToken = %v, want ErrInvalidSyntax", err)
 		}
 	})
 }

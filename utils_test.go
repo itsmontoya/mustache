@@ -282,3 +282,10 @@ func Test_renderProviderTypeMismatch(t *testing.T) {
 		t.Fatalf("renderProvider changed output to %q", buf.String())
 	}
 }
+
+func Test_templatePartialSettingsDefaultPool(t *testing.T) {
+	partials, baseDir, pool := templatePartialSettings(&Template{})
+	if partials != nil || baseDir != "" || pool != bp {
+		t.Fatalf("templatePartialSettings(&Template{}) = (%v, %q, %p), want (nil, \"\", %p)", partials, baseDir, pool, bp)
+	}
+}

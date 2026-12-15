@@ -22,7 +22,7 @@ High-throughput, pure-Go [Mustache](https://mustache.github.io/) template parser
 - **Ergonomic reflection + zero-reflection `Marshaler`**: Pass ordinary Go structs (`mustache:"..."` tags), pointers, slices, arrays, scalars, and maps directly to `Encoder.Encode`, or implement `mustache.Marshaler` for direct callback lookup.
 - **Concurrency-safe template reuse**: Share a parsed `*mustache.Template` (and its lazy type-metadata cache) concurrently across goroutines using per-writer `*mustache.Encoder` instances.
 
-**Scope & Mustache Spec compliance:** `mustache` achieves **100% Core Mustache Spec v1.4.2 compliance** (136/136 tests across interpolation, comments, delimiters, sections, inverted sections, and partials): HTML-escaped interpolation (`{{name}}` emitting named HTML entities `&amp;`, `&quot;`, `&lt;`, `&gt;`), unescaped interpolation (`{{{html}}}` and `{{&html}}`), comments (`{{!comment}}`), custom delimiters (`{{=<% %>=}}`), truthy/list sections (`{{#section}}...{{/section}}`) and inverted sections (`{{^inverted}}...{{/inverted}}`) with parent-context stack fallback and dotted-name resolution, current-item scalars (`{{.}}` and `{{{.}}}`), standalone tag whitespace stripping, and partials (`{{>partial}}`) with standalone indentation preservation, recursion (capped at 1024 levels), file loading via `Parse`, and in-memory loading via `ParseWithPartials`. Optional spec modules (lambdas, dynamic names, inheritance) are planned for Phase 2. Section nesting is also capped at 1024 levels, returning `ErrInvalidSyntax` when exceeded.
+**Scope & Mustache Spec compliance:** `mustache` achieves **100% complete Mustache Spec v1.4.2 compliance** (**194/194** official spec tests passing across all **6 core modules**—interpolation, comments, delimiters, sections, inverted sections, and partials—**plus** all **3 optional modules**: `~lambdas`, `~dynamic-names` `{{>*name}}`, and `~inheritance` `{{<parent}}...{{/parent}}` / `{{$block}}...{{/block}}`): HTML-escaped interpolation (`{{name}}` emitting named HTML entities `&amp;`, `&quot;`, `&lt;`, `&gt;`), unescaped interpolation (`{{{html}}}` and `{{&html}}`), comments (`{{!comment}}`), custom delimiters (`{{=<% %>=}}`), truthy/list sections (`{{#section}}...{{/section}}`) and inverted sections (`{{^inverted}}...{{/inverted}}`) with parent-context stack fallback and dotted-name resolution, current-item scalars (`{{.}}` and `{{{.}}}`), standalone tag whitespace stripping, partials (`{{>partial}}`) and dynamic partials (`{{>*name}}`) with standalone indentation preservation, template inheritance (`{{<parent}}...{{/parent}}`, `{{<*parent}}...{{/*parent}}`, `{{$block}}...{{/block}}`), and lambdas, with file loading via `Parse` and in-memory loading via `ParseWithPartials`. Section nesting and runtime partial/lambda/block recursion are capped at 1024 levels, returning `ErrInvalidSyntax` when exceeded.
 
 ## Install
 
@@ -104,8 +104,19 @@ func main() {
 | `{{^inverted}}...{{/inverted}}` | Renders an inverted section (with parent-context stack fallback and standalone whitespace stripping) for `false`, `nil`/missing keys, or empty strings, maps, slices, and arrays. |
 | `{{.}}` / `{{{.}}}` | Renders the current scalar value (root scalar or active list element), HTML-escaped (`{{.}}`) or unescaped (`{{{.}}}`). |
 | `{{>partial}}` | Inlines a file partial loaded relative to `baseDir` via `Parse` (or an in-memory partial via `ParseWithPartials`), preserving standalone line indentation and supporting recursive partials. |
+| `{{>*name}}` | Dynamically resolves `name` from the active context (with parent-context stack fallback) and renders the resolved partial with standalone indentation preservation. |
+| `{{<parent}}...{{/parent}}` / `{{$block}}...{{/block}}` | Template inheritance (including dynamic `{{<*name}}...{{/*name}}`): renders `parent` with overridden `{{$block}}` sections, falling back to each block's default content when not overridden and stripping intrinsic block indentation. |
+| Lambdas (`{{fn}}` / `{{#fn}}...{{/fn}}`) | Invokes supported Go function values during interpolation or section rendering, expanding returned Mustache syntax against the active context (see supported signatures below). |
 
 **Tag & path resolution**: Tag names accept ASCII letters, digits, underscores, periods, hyphens, and question marks (`a-z`, `A-Z`, `0-9`, `_`, `.`, `-`, `?`), optionally padded with whitespace (` `, `\t`, `\n`, `\r`). Dotted names (`{{User.Name}}`) split on `.` and resolve the first segment against the current context or parent-context stack before traversing strictly downward through nested fields, maps, or `Marshaler` providers. A `Marshaler` receives the requested key string literally.
+
+### Lambdas
+
+Supported Go lambda signatures:
+
+- **Interpolation lambdas** (`{{fn}}`, `{{{fn}}}`, `{{&fn}}`): `func() string`, `func() (string, error)`, `func() any`, `func() (any, error)`. String/`[]byte` results are parsed and rendered with default delimiters against the active context (HTML-escaped for `{{fn}}` only); other scalar results are formatted directly.
+- **Section lambdas** (`{{#fn}}...{{/fn}}`): `func(string) string`, `func(string) (string, error)`, `func(string, func(string) (string, error)) (string, error)`, `func(string, func(string) string) string`. Single-argument section lambdas receive the raw section body and their returned string is parsed and rendered with the section's delimiters; two-argument signatures also receive a `render` callback to render arbitrary template text against the current context.
+- Unsupported `func` signatures and non-callable `chan` / `unsafe.Pointer` values return `ErrUnsupportedType` when accessed.
 
 ### Sections and Lists
 
@@ -165,7 +176,7 @@ Values implementing `Marshaler` take priority over reflection—at the root, ins
 | `[]byte` (and named byte slices) | Emitted as UTF-8/raw text when interpolated (`{{buf}}`), and iterated as numeric byte elements inside a list section (`{{#buf}}`). |
 | Scalars (`string`, `bool`, ints, uints, `uintptr`, floats, `complex`) | Rendered via `{{.}}` at root/list scope or by field/map key (named scalar types included). `fmt.Stringer` / formatting methods are **not** called automatically. |
 | Pointers & interfaces | Dereferenced automatically until reaching `nil` (renders empty text) or a `Marshaler` implementation. Pointer/interface cycles are detected. |
-| `func`, `chan`, `unsafe.Pointer`, `[]Marshaler{nil}` | Rejected with `ErrUnsupportedType` when accessed (unused struct fields are not evaluated). |
+| `func` (unsupported signatures), `chan`, `unsafe.Pointer`, `[]Marshaler{nil}` | Rejected with `ErrUnsupportedType` when accessed (unused struct fields are not evaluated). Supported lambda signatures are invoked directly. |
 
 **Section truthiness rules (reflected values)**:
 - **Falsy** (skips `{{#...}}`, triggers `{{^...}}`): `false`, `nil`, `""`, and empty maps, slices, or arrays.
