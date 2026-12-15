@@ -399,11 +399,7 @@ func (r *Renderer) writeInterpolationAny(tkn *syntax.Token, val interface{}, par
 		return r.renderInterpolationTemplate(tkn, v, parents)
 	}
 
-	if b, ok, invalid := getValueBytes(val, r.buf.AvailableBuffer()); !invalid {
-		if !ok {
-			return nil
-		}
-
+	if b, _, invalid := getValueBytes(val, r.buf.AvailableBuffer()); !invalid {
 		r.writeBytes(b, tkn.Escape)
 		return nil
 	}

@@ -290,3 +290,135 @@ func Test_Renderer_invertedSectionBodyError(t *testing.T) {
 		t.Errorf("inverted section error = %v, want ErrUnsupportedType", err)
 	}
 }
+
+func Test_Renderer_dynamicAndInheritanceEdges(t *testing.T) {
+	type customMap map[string]string
+
+	t.Run("reflected dynamic name map variants", func(t *testing.T) {
+		partials := map[string][]byte{"card": []byte("[ok]")}
+		var tests = []struct {
+			name string
+			src  string
+			data interface{}
+			want string
+		}{
+			{
+				name: "string map miss at root",
+				src:  "a{{>*missing}}b",
+				data: map[string]string{"other": "card"},
+				want: "ab",
+			},
+			{
+				name: "custom map hit",
+				src:  "{{>*p}}",
+				data: customMap{"p": "card"},
+				want: "[ok]",
+			},
+			{
+				name: "custom map miss with parent fallback",
+				src:  "{{#child}}{{>*p}}{{/child}}",
+				data: InterfaceMap{"p": "card", "child": customMap{"other": "x"}},
+				want: "[ok]",
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				tmpl, err := ParseWithPartials([]byte(tt.src), partials)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				r := newRenderer(tmpl, nil)
+				defer tmpl.bp.Put(r.buf)
+				if err = tmpl.renderData(tt.data, r.buf); err != nil {
+					t.Fatal(err)
+				}
+
+				if got := r.buf.String(); got != tt.want {
+					t.Errorf("got %q, want %q", got, tt.want)
+				}
+			})
+		}
+	})
+
+	t.Run("indented non-standalone child cases", func(t *testing.T) {
+		partials := map[string][]byte{
+			"outerErr":     []byte("x{{>innerErr}}"),
+			"innerErr":     []byte("{{bad}}"),
+			"outerClose":   []byte("x{{$b}}hello\n{{/b}}\n"),
+			"outerInlineC": []byte("  {{$b}}\n  hello{{/b}}after\n"),
+		}
+
+		var tests = []struct {
+			name    string
+			src     string
+			data    interface{}
+			want    string
+			wantErr error
+		}{
+			{
+				name:    "inline child error inside indented partial",
+				src:     "  {{>outerErr}}\n",
+				data:    InterfaceMap{"bad": struct{}{}},
+				wantErr: ErrUnsupportedType,
+			},
+			{
+				name: "inline block with standalone close inside indented partial",
+				src:  "  {{>outerClose}}\n",
+				want: "  xhello\n",
+			},
+			{
+				name: "standalone block with inline close inside indented partial",
+				src:  "  {{>outerInlineC}}\n",
+				want: "    helloafter\n",
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				tmpl, err := ParseWithPartials([]byte(tt.src), partials)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				r := newRenderer(tmpl, nil)
+				defer tmpl.bp.Put(r.buf)
+				err = tmpl.renderData(tt.data, r.buf)
+				if tt.wantErr != nil {
+					if !errors.Is(err, tt.wantErr) {
+						t.Fatalf("renderData = %v, want %v", err, tt.wantErr)
+					}
+
+					return
+				}
+
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if got := r.buf.String(); got != tt.want {
+					t.Errorf("got %q, want %q", got, tt.want)
+				}
+			})
+		}
+	})
+
+	t.Run("nil child and nil template guards", func(t *testing.T) {
+		tmpl, err := Parse([]byte("{{name}}"), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		r := newRenderer(tmpl, StringMap{"name": "ok"})
+		defer tmpl.bp.Put(r.buf)
+		if err = r.renderChildTemplate(nil, nil, nil, renderState{}); err != nil {
+			t.Fatalf("renderChildTemplate(nil) = %v, want nil", err)
+		}
+
+		var nilTmpl *Template
+		if out, ok, loadErr := nilTmpl.loadDynamicPartial("x"); out != nil || ok || loadErr != nil {
+			t.Fatalf("nil.loadDynamicPartial = (%v, %t, %v), want (nil, false, nil)", out, ok, loadErr)
+		}
+	})
+}

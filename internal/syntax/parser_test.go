@@ -389,6 +389,10 @@ func TestParseInvalidSyntax(t *testing.T) {
 		{name: "dynamic parent missing star close", src: "{{<*a}}body{{/a}}"},
 		{name: "static parent unexpected star close", src: "{{<a>}}body{{/*a}}"},
 		{name: "static parent unexpected star close two", src: "{{<a}}body{{/*a}}"},
+		{name: "parent max depth", src: strings.Repeat("{{<p}}", maxSectionDepth+1)},
+		{name: "standalone block followed by unclosed tag", src: "{{$a}}{{!unclosed"},
+		{name: "standalone block followed by newline before sigil", src: "{{$a}}{{\n!c}}"},
+		{name: "standalone block invalid body after multiline comment", src: "{{$a}}{{!multi\nline}}{{@}}{{/a}}"},
 	}
 
 	for _, tt := range tests {
@@ -437,6 +441,9 @@ func TestParseInvalidFinalByte(t *testing.T) {
 		"{{>*dynamic",
 		"{{>*a!",
 		"{{>*a x",
+		"{{<parent",
+		"{{$a}}{{",
+		"{{$a}}{{   ",
 	}
 
 	for _, src := range sources {
@@ -652,6 +659,39 @@ func TestParseWithDelimiters(t *testing.T) {
 			if _, err := ParseWithDelimiters([]byte("x"), tt.open, tt.close, nil, ""); !errors.Is(err, ErrInvalidSyntax) {
 				t.Errorf("ParseWithDelimiters(%q, %q) = %v, want ErrInvalidSyntax", tt.open, tt.close, err)
 			}
+		}
+	})
+}
+
+func TestParserInternalEdges(t *testing.T) {
+	t.Run("standalone block followed by multiline comment", func(t *testing.T) {
+		tmpl, err := Parse([]byte("{{$a}}{{!multi\nline}}{{/a}}"), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 1 || tmpl.Tokens[0].Kind != KindBlock || tmpl.Tokens[0].Standalone {
+			t.Fatalf("tokens = %#v, want non-standalone block", tmpl.Tokens)
+		}
+	})
+
+	t.Run("buildClosedToken unsupported kind", func(t *testing.T) {
+		p := newParser(nil, "")
+		if _, err := p.buildClosedToken(&sectionFrame{kind: KindValue}, 0, 0, "", false); !errors.Is(err, ErrInvalidSyntax) {
+			t.Fatalf("buildClosedToken = %v, want ErrInvalidSyntax", err)
+		}
+	})
+
+	t.Run("buildBlockToken reparse error", func(t *testing.T) {
+		p := newParser([]byte("  {{"), "")
+		frame := sectionFrame{
+			kind:       KindBlock,
+			key:        "b",
+			standalone: true,
+			bodyStart:  0,
+		}
+		if _, err := p.buildBlockToken(&frame, Template{}, 4, "", false); !errors.Is(err, ErrInvalidSyntax) {
+			t.Fatalf("buildBlockToken = %v, want ErrInvalidSyntax", err)
 		}
 	})
 }

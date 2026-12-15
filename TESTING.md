@@ -9,13 +9,13 @@ go test -count=1 -race -covermode=atomic -coverpkg=./... -coverprofile=/tmp/must
 go tool cover -func=/tmp/mustache-coverage.out
 ```
 
-Tests assert rendered output, Core Mustache Spec v1.4.2 compliance, supported value conversions, section behavior, parent-context stack fallback, syntax errors, partial-file and in-memory partial handling, provider errors, writer failures, short writes, encoder reuse, and concurrent rendering. Rendering failures also preserve preexisting writer output without making a write call. Comparison benchmarks live in the separate [benchmarks](benchmarks/README.md) module. From that directory, run `go test -run '^$' -bench . -benchtime=1x ./...` for a correctness smoke check; see its documentation for repeated measurements and recorded baseline results.
+Tests assert rendered output, full Mustache Spec v1.4.2 compliance (core and optional modules), supported value conversions, section behavior, parent-context stack fallback, syntax errors, partial-file and in-memory partial handling, lambdas, dynamic names, template inheritance, provider errors, writer failures, short writes, encoder reuse, and concurrent rendering. Rendering failures also preserve preexisting writer output without making a write call. Comparison benchmarks live in the separate [benchmarks](benchmarks/README.md) module. From that directory, run `go test -run '^$' -bench . -benchtime=1x ./...` for a correctness smoke check; see its documentation for repeated measurements and recorded baseline results.
 
-`TestMustacheSpec` runs all **6** official Mustache v1.4.2 Core Spec suites under `testdata/spec/` (`interpolation.json`, `comments.json`, `delimiters.json`, `sections.json`, `inverted.json`, and `partials.json`), passing **136/136** cases.
+`TestMustacheSpec` runs all **9** official Mustache v1.4.2 spec suites under `testdata/spec/` (`interpolation.json`, `comments.json`, `delimiters.json`, `sections.json`, `inverted.json`, `partials.json`, `~lambdas.json`, `~dynamic-names.json`, and `~inheritance.json`), passing **194/194** cases (all **6 core** + **3 optional** modules).
 
 Coverage uses `-coverpkg=./...` so public API tests also exercise the internal parser and buffer package counters. Use the `total` reported by `go tool cover -func` for combined library coverage; individual test binaries may report a lower percentage because each one exercises only part of the library.
 
-Combined statement coverage is **100.0% (997 of 997 statements)**.
+Combined statement coverage is **100.0% (1545 of 1545 statements)**.
 
 Focused tests cover nil-provider rejection without changing buffered output and rejection of an unexported field by the private field lookup helper. These helper tests supplement public API tests; the coverage result uses no exclusions. Statement coverage does not establish complete syntax conformance or coverage of every possible input.
 

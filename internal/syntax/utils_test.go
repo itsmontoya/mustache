@@ -61,3 +61,45 @@ func Test_characterClassification(t *testing.T) {
 		}
 	}
 }
+
+func Test_commonWhitespacePrefix(t *testing.T) {
+	var tests = []struct {
+		name string
+		a    string
+		b    string
+		want string
+	}{
+		{name: "b shorter than a", a: "    ", b: "  ", want: "  "},
+		{name: "mismatch space vs tab", a: " \t", b: "  ", want: " "},
+		{name: "equal", a: "\t ", b: "\t ", want: "\t "},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := string(commonWhitespacePrefix([]byte(tt.a), []byte(tt.b))); got != tt.want {
+				t.Errorf("commonWhitespacePrefix(%q, %q) = %q, want %q", tt.a, tt.b, got, tt.want)
+			}
+		})
+	}
+}
+
+func Test_stripBlockIndentation(t *testing.T) {
+	var tests = []struct {
+		name   string
+		src    string
+		indent string
+		want   string
+	}{
+		{name: "empty indent", src: "  hello\n", indent: "", want: "  hello\n"},
+		{name: "multiline with trailing newline", src: "  one\n  two\n", indent: "  ", want: "one\ntwo\n"},
+		{name: "no trailing newline", src: "  one\n  two", indent: "  ", want: "one\ntwo"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := string(stripBlockIndentation([]byte(tt.src), tt.indent)); got != tt.want {
+				t.Errorf("stripBlockIndentation(%q, %q) = %q, want %q", tt.src, tt.indent, got, tt.want)
+			}
+		})
+	}
+}
