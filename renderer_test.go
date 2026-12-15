@@ -3,10 +3,11 @@ package mustache
 import (
 	"errors"
 	"fmt"
-	"github.com/itsmontoya/mustache/internal/data"
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/itsmontoya/mustache/internal/data"
 )
 
 func newRenderer(t *Template, a Marshaler) (out *Renderer) {
