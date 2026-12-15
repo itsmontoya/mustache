@@ -34,7 +34,7 @@ Raw samples: [before](results/resolved-lookups-before.txt), [after](results/reso
 
 ## Reproduction
 
-Archive `c85ca0d`, then copy these benchmark-bearing files from `d0e3878d17d0f1d53cda2b2f03c1b82d3792e470` into that archive: . Setup and behavior-test assertions are outside benchmark timing. Run the same command in each checkout, sequentially:
+Archive `c85ca0d` and compare it with `d0e3878`. The benchmark fixtures are unchanged between these revisions, so no harness files need copying. Setup and behavior-test assertions are outside benchmark timing. Run the same command in each checkout, sequentially:
 
 ```sh
 go test -run '^$' -bench '^BenchmarkEncoder$|^BenchmarkEncoderReflection$|^BenchmarkEncoderScalarMaps$' -benchmem -benchtime=200ms -count=5 -cpu=1 .
