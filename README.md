@@ -22,7 +22,7 @@ High-throughput, pure-Go [Mustache](https://mustache.github.io/) template parser
 - **Ergonomic reflection + zero-reflection `Marshaler`**: Pass ordinary Go structs (`mustache:"..."` tags), pointers, slices, arrays, scalars, and maps directly to `Encoder.Encode`, or implement `mustache.Marshaler` for direct callback lookup.
 - **Concurrency-safe template reuse**: Share a parsed `*mustache.Template` (and its lazy type-metadata cache) concurrently across goroutines using per-writer `*mustache.Encoder` instances.
 
-**Scope & syntax boundaries:** `mustache` implements a focused, high-speed subset of Mustache: HTML-escaped (`{{name}}`) and triple-brace unescaped (`{{{html}}}`) interpolation, truthy/list sections (`{{#key}}...{{/key}}`), inverted sections (`{{^key}}...{{/key}}`), current-item scalars (`{{.}}` and unescaped `{{{.}}}`), and parse-time file partials (`{{>path}}`). It does **not** support Mustache comments (`{{! ... }}`), custom delimiter tags (`{{= ... =}}`), lambdas, or `{{&name}}` unescaping (use `{{{name}}}` instead). Section bodies bind strictly to the selected value without falling back up a parent-context lookup stack, section nesting is capped at 1024 levels (returning `ErrInvalidSyntax` when exceeded), and parser validation is intentionally lightweight (some unfinished tags or mismatched closing section names may be accepted).
+**Scope & Mustache Spec compliance:** `mustache` achieves **100% Core Mustache Spec v1.4.2 compliance** (136/136 tests across interpolation, comments, delimiters, sections, inverted sections, and partials): HTML-escaped interpolation (`{{name}}` emitting named HTML entities `&amp;`, `&quot;`, `&lt;`, `&gt;`), unescaped interpolation (`{{{html}}}` and `{{&html}}`), comments (`{{!comment}}`), custom delimiters (`{{=<% %>=}}`), truthy/list sections (`{{#section}}...{{/section}}`) and inverted sections (`{{^inverted}}...{{/inverted}}`) with parent-context stack fallback and dotted-name resolution, current-item scalars (`{{.}}` and `{{{.}}}`), standalone tag whitespace stripping, and partials (`{{>partial}}`) with standalone indentation preservation, recursion (capped at 1024 levels), file loading via `Parse`, and in-memory loading via `ParseWithPartials`. Optional spec modules (lambdas, dynamic names, inheritance) are planned for Phase 2. Section nesting is also capped at 1024 levels, returning `ErrInvalidSyntax` when exceeded.
 
 ## Install
 
@@ -70,6 +70,7 @@ func main() {
 | Symbol | Signature / Kind | Role & Contract |
 | :--- | :--- | :--- |
 | `mustache.Parse` | `func Parse(source []byte, baseDir string) (*Template, error)` | Parses `source` and snapshots any referenced file partials under `baseDir` (pass `""` when unused). Retains `source` bytes—do not mutate `source` after parsing |
+| `mustache.ParseWithPartials` | `func ParseWithPartials(source []byte, partials map[string][]byte) (*Template, error)` | Parses `source` using an in-memory map of partial templates (missing partial keys render empty per the Mustache spec) |
 | `mustache.NewEncoder` | `func NewEncoder(w io.Writer) *Encoder` | Creates a reusable sequential encoder writing rendered bytes to `w` without trailing newlines |
 | `(*Encoder).Encode` | `func (e *Encoder) Encode(t *Template, data any) error` | Renders `t` into an internal buffer (pooled up to 64 KiB) before writing to `w` |
 | `mustache.Marshaler` | `MarshalMustache(*Renderer) error` | Optional custom data provider interface taking precedence over reflection at roots, sections, and list items |
@@ -95,14 +96,16 @@ func main() {
 
 | Syntax | Behavior |
 | :--- | :--- |
-| `{{name}}` | Resolves `name` and HTML-escapes `&`, `<`, `>`, `"`, and `'` (emitted as numeric entities for `<`, `>`, and `&`). |
-| `{{{html}}}` | Resolves `html` and writes it verbatim without escaping. |
-| `{{#enabled}}...{{/enabled}}` | Renders a truthy section or iterates a slice/array. Boolean `true` keeps the current data context; other truthy values bind the section to the selected value. |
-| `{{^items}}...{{/items}}` | Renders an inverted section (keeping the parent data context) for `false`, `nil`/missing keys, or empty strings, maps, slices, and arrays. |
+| `{{name}}` | Resolves `name` (falling back up the parent-context stack when missing) and HTML-escapes `&`, `"`, `<`, and `>` as named HTML entities (`&amp;`, `&quot;`, `&lt;`, `&gt;`). |
+| `{{{html}}}` / `{{&html}}` | Resolves `html` and writes it verbatim without HTML escaping. |
+| `{{!comment}}` | Ignores comment text (including multiline comments); standalone comment lines strip surrounding horizontal whitespace and their trailing newline. |
+| `{{=<% %>=}}` | Switches opening and closing delimiters for subsequent tags; standalone delimiter lines strip surrounding whitespace and their trailing newline. |
+| `{{#section}}...{{/section}}` | Renders a truthy section or iterates a slice/array, with parent-context stack fallback and standalone whitespace stripping. Boolean `true` keeps the current context; other truthy values push a new context onto the stack. |
+| `{{^inverted}}...{{/inverted}}` | Renders an inverted section (with parent-context stack fallback and standalone whitespace stripping) for `false`, `nil`/missing keys, or empty strings, maps, slices, and arrays. |
 | `{{.}}` / `{{{.}}}` | Renders the current scalar value (root scalar or active list element), HTML-escaped (`{{.}}`) or unescaped (`{{{.}}}`). |
-| `{{>card.mustache}}` | Inlines a partial file loaded relative to `baseDir` during `Parse`. |
+| `{{>partial}}` | Inlines a file partial loaded relative to `baseDir` via `Parse` (or an in-memory partial via `ParseWithPartials`), preserving standalone line indentation and supporting recursive partials. |
 
-**Tag & path resolution**: Tag names accept ASCII letters, digits, underscores, and periods (`a-z`, `A-Z`, `0-9`, `_`, `.`), optionally padded with spaces, tabs, or newlines. On reflected structs and maps, dotted paths (`{{User.Name}}`) prefer an exact field or map key match first before traversing nested objects, stopping at any value that implements `Marshaler` (enter providers via a section instead). A `Marshaler` receives the requested key string literally.
+**Tag & path resolution**: Tag names accept ASCII letters, digits, underscores, periods, hyphens, and question marks (`a-z`, `A-Z`, `0-9`, `_`, `.`, `-`, `?`), optionally padded with whitespace (` `, `\t`, `\n`, `\r`). Dotted names (`{{User.Name}}`) split on `.` and resolve the first segment against the current context or parent-context stack before traversing strictly downward through nested fields, maps, or `Marshaler` providers. A `Marshaler` receives the requested key string literally.
 
 ### Sections and Lists
 
@@ -146,8 +149,8 @@ if err := mustache.NewEncoder(&out).Encode(tmpl, mustache.StringMap{"name": "Gop
 fmt.Println(out.String()) // User: <b>Gopher</b>
 ```
 
-- **Path rules & snapshotting**: Partial paths accept letters, digits, underscores, periods, and forward slashes (e.g., `parts/card.mustache`). Every partial—including nested partials—is confined to `baseDir` (or `.` when `baseDir` is empty) via `os.OpenInRoot`. Files are read at parse time, and duplicate references to the same resolved path share a single snapshot per `Parse` call (re-parse to pick up disk changes).
-- **Partial errors**: Parent-directory (`..`) traversal, symlinks escaping `baseDir`, and recursive partial cycles are rejected, returning `ErrInvalidSyntax` via `errors.Is`. Partial syntax and I/O failures also match `ErrInvalidSyntax`; file errors wrap the underlying OS cause (such as `os.ErrNotExist`) and preserve both read and close causes alongside the path if both fail.
+- **Path rules & snapshotting**: Partial paths accept letters, digits, underscores, periods, hyphens, question marks, and forward slashes after the first character (e.g., `parts/card.mustache`). Every file partial—including nested partials—is confined to `baseDir` (or `.` when `baseDir` is empty) via `os.OpenInRoot`. Files are read at parse time, and duplicate references to the same resolved path share a single snapshot per `Parse` call (re-parse to pick up disk changes). Use `ParseWithPartials` to load partials from an in-memory `map[string][]byte`.
+- **Partial indentation, recursion, & errors**: Standalone partial lines propagate their leading horizontal indentation onto every non-empty line emitted by the partial. Direct and indirect recursive partials share cached `*Template` graphs and are capped at **1024** runtime partial invocations (`ErrInvalidSyntax`). Parent-directory (`..`) traversal and symlinks escaping `baseDir` are rejected with `ErrInvalidSyntax` via `errors.Is`. Partial syntax and I/O failures also match `ErrInvalidSyntax`; file errors wrap the underlying OS cause (such as `os.ErrNotExist`) and preserve both read and close causes alongside the path if both fail.
 
 ## Data Binding: Reflection & Custom Providers
 

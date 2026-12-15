@@ -69,7 +69,7 @@ func (v Value) Indirect() (out Value, ok bool) {
 	return v, true
 }
 
-// Lookup resolves exact names first, then dotted paths, without splitting strings.
+// Lookup resolves dotted paths and single keys, without matching literal dots in keys.
 func (v Value) Lookup(key string) (out Value) {
 	if key == "." {
 		return v
@@ -79,28 +79,72 @@ func (v Value) Lookup(key string) (out Value) {
 	if v, ok = v.Indirect(); !ok {
 		return out
 	}
+
 	return v.LookupResolved(key)
+}
+
+// LookupKey resolves a single key segment in a context already returned by Indirect.
+func (v Value) LookupKey(key string) (out Value, found bool) {
+	if key == "." {
+		return v, true
+	}
+
+	if v.desc == nil || v.Provider() {
+		return out, false
+	}
+
+	return v.desc.lookup(v.v, key, v.cache)
 }
 
 // LookupResolved resolves a key in a context already returned by Indirect.
 // Descendant lookups still resolve their own pointer and interface values.
 func (v Value) LookupResolved(key string) (out Value) {
-	if key == "." {
-		return v
-	}
-	if v.desc == nil || v.Provider() {
-		return out
-	}
-
-	if found, matched := v.desc.lookup(v.v, key, v.cache); matched {
-		return found
-	}
-
-	if first, rest, found := strings.Cut(key, "."); found {
-		return v.LookupResolved(first).Lookup(rest)
-	}
-
+	out, _ = v.LookupResolvedFound(key)
 	return out
+}
+
+// LookupResolvedFound resolves a key in a context already returned by Indirect,
+// reporting whether the key path was found.
+func (v Value) LookupResolvedFound(key string) (out Value, found bool) {
+	if key == "." {
+		return v, true
+	}
+
+	if v.desc == nil || v.Provider() {
+		return out, false
+	}
+
+	if first, rest, dotted := strings.Cut(key, "."); dotted {
+		if out, found = v.LookupKey(first); !found {
+			return Value{}, false
+		}
+
+		return out.LookupPath(rest)
+	}
+
+	return v.LookupKey(key)
+}
+
+// LookupPath resolves a remaining dot-separated path strictly downward from v.
+func (v Value) LookupPath(path string) (out Value, found bool) {
+	cur := v
+	for {
+		var ok bool
+		if cur, ok = cur.Indirect(); !ok {
+			return Value{}, false
+		}
+
+		seg, next, more := strings.Cut(path, ".")
+		if cur, found = cur.LookupKey(seg); !found {
+			return Value{}, false
+		}
+
+		if !more {
+			return cur, true
+		}
+
+		path = next
+	}
 }
 
 // Len returns a collection's length.

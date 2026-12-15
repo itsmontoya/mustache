@@ -54,8 +54,9 @@ func Test_Value_Lookup(t *testing.T) {
 		{name: "missing", data: map[string]string{}, key: "name"},
 		{name: "nil map", data: map[string]string(nil), key: "name"},
 		{name: "nested", data: map[string]interface{}{"person": struct{ Name string }{"Go"}}, key: "person.Name", want: "Go"},
-		{name: "exact dotted key", data: map[string]interface{}{"person.Name": "exact", "person": struct{ Name string }{"nested"}}, key: "person.Name", want: "exact"},
-		{name: "exact nil key", data: map[string]interface{}{"person.Name": nil, "person": struct{ Name string }{"nested"}}, key: "person.Name"},
+		{name: "dotted never single", data: map[string]interface{}{"person.Name": "exact"}, key: "person.Name"},
+		{name: "dotted no masking", data: map[string]interface{}{"person.Name": "exact", "person": struct{ Name string }{"nested"}}, key: "person.Name", want: "nested"},
+		{name: "dotted nil no masking", data: map[string]interface{}{"person.Name": nil, "person": struct{ Name string }{"nested"}}, key: "person.Name", want: "nested"},
 		{name: "nil pointer", data: (*Embedded)(nil), key: "Name"},
 		{name: "scalar", data: 42, key: "name"},
 		{name: "nil", key: "name"},
@@ -216,7 +217,8 @@ func Test_Value_LookupResolved(t *testing.T) {
 		{name: "nested pointer", key: "Item.Name", value: struct{ Item *struct{ Name string } }{&struct{ Name string }{"Go"}}, want: "Go"},
 		{name: "nested interface", key: "Item", value: map[string]interface{}{"Item": boxed}, want: &text},
 		{name: "nested map", key: "Item.Name", value: map[string]interface{}{"Item": map[string]string{"Name": "Go"}}, want: "Go"},
-		{name: "exact nil", key: "Item.Name", value: map[string]interface{}{"Item.Name": nil, "Item": map[string]string{"Name": "hidden"}}},
+		{name: "dotted never single", key: "Item.Name", value: map[string]interface{}{"Item.Name": "exact"}},
+		{name: "dotted nil no masking", key: "Item.Name", value: map[string]interface{}{"Item.Name": nil, "Item": map[string]string{"Name": "visible"}}, want: "visible"},
 		{name: "scalar", key: "Name", value: 42},
 		{name: "missing dotted", key: "Item.Name", value: struct{ Name string }{"Go"}},
 	}
@@ -243,5 +245,71 @@ func Test_Value_LookupUnresolvedContext(t *testing.T) {
 	cycle = &cycle
 	if got := c.MakeValue(cycle).Lookup("Name").Interface(); got != nil {
 		t.Fatalf("cycle lookup = %v, want missing", got)
+	}
+}
+
+func Test_Value_LookupKey(t *testing.T) {
+	c := NewCache(reflect.TypeFor[fmt.Stringer]())
+	var tests = []struct {
+		name      string
+		value     interface{}
+		key       string
+		want      interface{}
+		wantFound bool
+	}{
+		{name: "dot", value: 42, key: ".", want: 42, wantFound: true},
+		{name: "missing", value: map[string]interface{}{"a": 1}, key: "b"},
+		{name: "present nil", value: map[string]interface{}{"a": nil}, key: "a", wantFound: true},
+		{name: "provider", value: time.Second, key: "Nanoseconds"},
+		{name: "invalid", key: "a"},
+		{name: "literal dot key", value: map[string]interface{}{"a.b": "val"}, key: "a.b", want: "val", wantFound: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v, ok := c.MakeValue(tt.value).Indirect()
+			if !ok {
+				t.Fatal("invalid context")
+			}
+
+			got, found := v.LookupKey(tt.key)
+			if found != tt.wantFound || !reflect.DeepEqual(got.Interface(), tt.want) {
+				t.Fatalf("LookupKey = (%#v, %t), want (%#v, %t)", got.Interface(), found, tt.want, tt.wantFound)
+			}
+		})
+	}
+}
+
+func Test_Value_LookupResolvedFound(t *testing.T) {
+	c := NewCache(reflect.TypeFor[fmt.Stringer]())
+	var cycle interface{}
+	cycle = &cycle
+	var tests = []struct {
+		name      string
+		value     interface{}
+		key       string
+		want      interface{}
+		wantFound bool
+	}{
+		{name: "present nil", value: map[string]interface{}{"a": nil}, key: "a", wantFound: true},
+		{name: "nested present nil", value: map[string]interface{}{"a": map[string]interface{}{"b": nil}}, key: "a.b", wantFound: true},
+		{name: "broken chain", value: map[string]interface{}{"a": map[string]interface{}{}}, key: "a.b.c"},
+		{name: "dotted never single", value: map[string]interface{}{"a.b": "x"}, key: "a.b"},
+		{name: "cycle mid path", value: map[string]interface{}{"a": cycle}, key: "a.b"},
+		{name: "trailing dot", value: map[string]interface{}{"a": map[string]interface{}{"": "empty"}}, key: "a.", want: "empty", wantFound: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v, ok := c.MakeValue(tt.value).Indirect()
+			if !ok {
+				t.Fatal("invalid context")
+			}
+
+			got, found := v.LookupResolvedFound(tt.key)
+			if found != tt.wantFound || !reflect.DeepEqual(got.Interface(), tt.want) {
+				t.Fatalf("LookupResolvedFound = (%#v, %t), want (%#v, %t)", got.Interface(), found, tt.want, tt.wantFound)
+			}
+		})
 	}
 }

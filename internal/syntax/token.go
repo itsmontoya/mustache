@@ -21,9 +21,12 @@ type Token struct {
 	Kind   TokenKind
 	Escape bool
 	// Path distinguishes dotted keys, including the current-context key.
-	Path     bool
-	Start    int
-	End      int
-	Key      string
-	Template *Template
+	Path            bool
+	Standalone      bool
+	CloseStandalone bool
+	Start           int
+	End             int
+	Key             string
+	Indent          string
+	Template        *Template
 }

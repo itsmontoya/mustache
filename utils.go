@@ -10,6 +10,8 @@ import (
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
+const maxPartialDepth = 1024
+
 var (
 	// ErrInvalidSyntax identifies invalid templates, including partial-file failures.
 	ErrInvalidSyntax = errors.New("invalid syntax")
@@ -25,17 +27,31 @@ var (
 func Parse(source []byte, baseDir string) (out *Template, err error) {
 	var tree syntax.Template
 	if tree, err = syntax.Parse(source, baseDir); err != nil {
-		if err == syntax.ErrInvalidSyntax {
-			return nil, ErrInvalidSyntax
-		}
-
-		return nil, fmt.Errorf("%w: %w", ErrInvalidSyntax, err)
+		return nil, wrapSyntaxError(err)
 	}
 
 	return newTemplate(tree), nil
 }
 
-func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cache) (err error) {
+// ParseWithPartials parses source using an in-memory map of partial templates.
+func ParseWithPartials(source []byte, partials map[string][]byte) (out *Template, err error) {
+	var tree syntax.Template
+	if tree, err = syntax.ParseWithPartials(source, partials); err != nil {
+		return nil, wrapSyntaxError(err)
+	}
+
+	return newTemplate(tree), nil
+}
+
+func wrapSyntaxError(err error) (out error) {
+	if err == syntax.ErrInvalidSyntax {
+		return ErrInvalidSyntax
+	}
+
+	return fmt.Errorf("%w: %w", ErrInvalidSyntax, err)
+}
+
+func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame, state renderState) (err error) {
 	if a == nil {
 		return ErrUnsupportedType
 	}
@@ -46,13 +62,18 @@ func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cach
 	r.buf = buf
 	r.a = a
 	r.cache = cache
+	r.state = state
+	if len(parents) > 0 {
+		r.parents = append(r.parents[:0], parents...)
+	}
+
 	return a.MarshalMustache(r)
 }
 
 // renderReflected receives a context already resolved and checked by its caller.
-func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache) (err error) {
+func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame, state renderState) (err error) {
 	if v.Provider() {
-		return renderProvider(t, v, buf, cache)
+		return renderProvider(t, v, buf, cache, parents, state)
 	}
 
 	r := Renderer{
@@ -60,17 +81,28 @@ func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache 
 		buf:   buf,
 		cache: cache,
 		value: v,
+		state: state,
 	}
-	return r.render(nil)
+	return r.renderWithParents(nil, parents)
 }
 
-func renderProvider(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache) (err error) {
+func renderProvider(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame, state renderState) (err error) {
 	a, valid := v.Interface().(Marshaler)
 	if !valid {
 		return ErrUnsupportedType
 	}
 
-	return render(t, a, buf, cache)
+	return render(t, a, buf, cache, parents, state)
+}
+
+func probeMarshaler(a Marshaler, key string) (val interface{}, found bool) {
+	state := probeState{key: key}
+	probe := Renderer{scalarMap: &state}
+	if err := a.MarshalMustache(&probe); err != nil {
+		return nil, false
+	}
+
+	return state.value, state.found
 }
 
 func writeEscaped[T ~string | ~[]byte](buf *bytes.Buffer, in T) {
@@ -112,19 +144,19 @@ func writeEscaped[T ~string | ~[]byte](buf *bytes.Buffer, in T) {
 	buf.Write(out)
 }
 
-// escapeTable is read-only after initialization; all replacements are five bytes.
+// escapeTable is read-only after initialization.
 var escapeTable = [256]string{
-	'\'': "&#39;", '"': "&#34;", '&': "&#38;", '<': "&#60;", '>': "&#62;",
+	'"': "&quot;", '&': "&amp;", '<': "&lt;", '>': "&gt;",
 }
 
 func escapedSize[T ~string | ~[]byte](in T) (start, size int) {
 	start, size = -1, len(in)
 	for i := 0; i < len(in); i++ {
-		if escapeTable[in[i]] != "" {
+		if rep := escapeTable[in[i]]; rep != "" {
 			if start == -1 {
 				start = i
 			}
-			size += 4
+			size += len(rep) - 1
 		}
 	}
 

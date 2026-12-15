@@ -21,38 +21,29 @@ func benchmarkParse(b *testing.B, source []byte, baseDir string) {
 	}
 }
 
-func Test_findSectionEnd(t *testing.T) {
+func Test_parseDelimiters(t *testing.T) {
 	var tests = []struct {
-		name   string
-		src    string
-		ending string
+		name      string
+		raw       string
+		wantOpen  string
+		wantClose string
+		wantOK    bool
 	}{
-		{name: "empty"},
-		{name: "missing", src: "body"},
-		{name: "basic", src: "body{{/a}}tail", ending: "{{/a}}"},
-		{name: "single brace", src: "{x{{/a}}", ending: "{{/a}}"},
-		{name: "ordinary tag", src: "{{name}}{{/a}}", ending: "{{/a}}"},
-		{name: "whitespace", src: "{{ \t/ \ta \t}}tail", ending: "{{ \t/ \ta \t}}"},
-		{name: "invalid closing start", src: "{{/!}}{{/a}}", ending: "{{/a}}"},
-		{name: "invalid closing key", src: "{{/a!}}{{/a}}", ending: "{{/a}}"},
-		{name: "invalid closing whitespace", src: "{{/a x}}{{/a}}", ending: "{{/a}}"},
-		{name: "nested", src: "{{#a}}x{{/a}}y{{^b}}z{{/b}}{{/outer}}", ending: "{{/outer}}"},
-		{name: "period", src: "x{{/.}}", ending: "{{/.}}"},
-		{name: "Go name", src: "x{{/item_2}}", ending: "{{/item_2}}"},
-		{name: "dotted name", src: "x{{/a.b}}", ending: "{{/a.b}}"},
+		{name: "empty", raw: ""},
+		{name: "whitespace only", raw: " \t\r\n "},
+		{name: "single token", raw: "<%"},
+		{name: "three tokens", raw: "a b c"},
+		{name: "equals in open", raw: "a=b c"},
+		{name: "equals in close", raw: "a b=c"},
+		{name: "pair", raw: "<% %>", wantOpen: "<%", wantClose: "%>", wantOK: true},
+		{name: "padded", raw: " \t@   @\r\n ", wantOpen: "@", wantClose: "@", wantOK: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			start, end := findSectionEnd([]byte(tt.src))
-			var wantStart, wantEnd = -1, -1
-			if tt.ending != "" {
-				wantStart = strings.LastIndex(tt.src, tt.ending)
-				wantEnd = wantStart + len(tt.ending) - 1
-			}
-
-			if start != wantStart || end != wantEnd {
-				t.Errorf("findSectionEnd(%q) = (%d, %d), want (%d, %d)", tt.src, start, end, wantStart, wantEnd)
+			openDelim, closeDelim, ok := parseDelimiters([]byte(tt.raw))
+			if ok != tt.wantOK || string(openDelim) != tt.wantOpen || string(closeDelim) != tt.wantClose {
+				t.Errorf("parseDelimiters(%q) = (%q, %q, %t), want (%q, %q, %t)", tt.raw, openDelim, closeDelim, ok, tt.wantOpen, tt.wantClose, tt.wantOK)
 			}
 		})
 	}
@@ -65,8 +56,8 @@ func Test_characterClassification(t *testing.T) {
 			t.Errorf("isChar(%q) = %t, want %t", b, got, want)
 		}
 
-		if got, want := isWhiteSpace(b), strings.ContainsRune(" \n\t", rune(b)); got != want {
-			t.Errorf("isWhiteSpace(%q) = %t, want %t", b, got, want)
+		if got, want := isTagWhitespace(b), strings.ContainsRune(" \t\n\r", rune(b)); got != want {
+			t.Errorf("isTagWhitespace(%q) = %t, want %t", b, got, want)
 		}
 	}
 }

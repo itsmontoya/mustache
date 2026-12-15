@@ -15,7 +15,15 @@ var ErrInvalidSyntax = errors.New("invalid syntax")
 
 // Parse builds a template while retaining source for literal token ranges.
 func Parse(source []byte, baseDir string) (out Template, err error) {
-	p := newParser(source, baseDir)
+	return parseWith(newParser(source, baseDir), source)
+}
+
+// ParseWithPartials builds a template using an in-memory map of partial templates.
+func ParseWithPartials(source []byte, partials map[string][]byte) (out Template, err error) {
+	return parseWith(newParserWithPartials(source, partials), source)
+}
+
+func parseWith(p *parser, source []byte) (out Template, err error) {
 	if err = p.parse(); err != nil {
 		return out, err
 	}
@@ -23,122 +31,133 @@ func Parse(source []byte, baseDir string) (out Template, err error) {
 	return makeTemplate(source, p.tokens), nil
 }
 
-const (
-	scanText uint8 = iota
-	scanBrace
-	scanTag
-	scanCloseStart
-	scanKey
-	scanKeyEnd
-	scanCloseEnd
-)
+func indexDelim(src, delim []byte) (idx int) {
+	if len(delim) == 1 {
+		return bytes.IndexByte(src, delim[0])
+	}
 
-func findSectionEnd(in []byte) (start, end int) {
-	start, end = -1, -1
-	scanSections(in, []int{-1}, func(open, closeStart, closeEnd int) (more bool) {
-		if open != -1 {
-			return true
+	return bytes.Index(src, delim)
+}
+
+func parseDelimiters(raw []byte) (openDelim, closeDelim []byte, ok bool) {
+	trimmed := trimTagWhitespace(raw)
+	if len(trimmed) == 0 {
+		return nil, nil, false
+	}
+
+	i := 0
+	for i < len(trimmed) && !isTagWhitespace(trimmed[i]) {
+		if trimmed[i] == '=' {
+			return nil, nil, false
 		}
 
-		start, end = closeStart, closeEnd
-		return false
-	})
-	return start, end
+		i++
+	}
+
+	if i == len(trimmed) {
+		return nil, nil, false
+	}
+
+	openDelim = trimmed[:i]
+	j := skipTagWhitespace(trimmed, i)
+	k := j
+	for k < len(trimmed) && !isTagWhitespace(trimmed[k]) {
+		if trimmed[k] == '=' {
+			return nil, nil, false
+		}
+
+		k++
+	}
+
+	if k != len(trimmed) || j == k {
+		return nil, nil, false
+	}
+
+	closeDelim = trimmed[j:k]
+	return openDelim, closeDelim, true
 }
 
-func findSectionEnds(in []byte) (out map[int]sectionEnd) {
-	out = make(map[int]sectionEnd)
-	scanSections(in, nil, func(open, start, end int) (more bool) {
-		out[open] = sectionEnd{start: start, end: end}
-		return true
-	})
-	return out
-}
+func parseTagKey(raw []byte, allowSlash bool) (key string, ok bool) {
+	trimmed := trimTagWhitespace(raw)
+	if len(trimmed) == 0 {
+		return "", false
+	}
 
-func scanSections(in []byte, stack []int, emit func(int, int, int) bool) {
-	var (
-		state = scanText
-		start int
-	)
-
-	for i := 0; i < len(in); i++ {
-		b := in[i]
-		switch state {
-		case scanText:
-			if b != charLCurly {
-				next := bytes.IndexByte(in[i+1:], charLCurly)
-				if next < 0 {
-					return
-				}
-
-				i += next + 1
-			}
-
-			start = i
-			state = scanBrace
-		case scanBrace:
-			switch b {
-			case charLCurly:
-				state = scanTag
-			default:
-				state = scanText
-			}
-		case scanTag:
-			switch {
-			case b == charPound || b == charCaret:
-				stack = append(stack, start)
-				state = scanText
-			case b == charFSlash:
-				state = scanCloseStart
-			case !isWhiteSpace(b):
-				state = scanText
-			}
-		case scanCloseStart:
-			switch {
-			case isChar(b) || b == charPeriod:
-				state = scanKey
-			case !isWhiteSpace(b):
-				state = scanText
-			}
-		case scanKey:
-			switch {
-			case isWhiteSpace(b):
-				state = scanKeyEnd
-			case b == charRCurly:
-				state = scanCloseEnd
-			case !isChar(b) && b != charPeriod:
-				state = scanText
-			}
-		case scanKeyEnd:
-			switch {
-			case b == charRCurly:
-				state = scanCloseEnd
-			case !isWhiteSpace(b):
-				state = scanText
-			}
-		case scanCloseEnd:
-			state = scanText
-			if len(stack) == 0 {
-				continue
-			}
-
-			open := stack[len(stack)-1]
-			stack = stack[:len(stack)-1]
-			if !emit(open, start, i) {
-				return
-			}
+	for i := 0; i < len(trimmed); i++ {
+		if !isKeyChar(trimmed[i], allowSlash && i > 0) {
+			return "", false
 		}
 	}
+
+	return string(trimmed), true
+}
+
+func standaloneLineEnd(source []byte, tagEnd int) (nextPos int, ok bool) {
+	afterWS := skipHorizontalWhitespace(source, tagEnd)
+	if afterWS == len(source) {
+		return afterWS, true
+	}
+
+	switch source[afterWS] {
+	case '\n':
+		return afterWS + 1, true
+	case '\r':
+		if afterWS+1 < len(source) && source[afterWS+1] == '\n' {
+			return afterWS + 2, true
+		}
+	}
+
+	return 0, false
 }
 
 func isChar(b byte) (out bool) {
-	return (b >= lowerCaseStart && b <= lowerCaseEnd) ||
-		(b >= upperCaseStart && b <= upperCaseEnd) ||
+	return (b >= 'a' && b <= 'z') ||
+		(b >= 'A' && b <= 'Z') ||
 		(b >= '0' && b <= '9') || b == '_'
 }
 
-func isWhiteSpace(b byte) (out bool) {
-	return b == charSpace || b == charNewline || b == charTab
+func isKeyChar(b byte, allowSlash bool) (out bool) {
+	return isChar(b) || b == '.' || b == '-' || b == '?' || (allowSlash && b == '/')
+}
+
+func isTagWhitespace(b byte) (out bool) {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+func isHorizontalWhitespace(src []byte) (out bool) {
+	for i := 0; i < len(src); i++ {
+		if src[i] != ' ' && src[i] != '\t' {
+			return false
+		}
+	}
+
+	return true
+}
+
+func skipHorizontalWhitespace(src []byte, i int) (out int) {
+	for i < len(src) && (src[i] == ' ' || src[i] == '\t') {
+		i++
+	}
+
+	return i
+}
+
+func skipTagWhitespace(src []byte, i int) (out int) {
+	for i < len(src) && isTagWhitespace(src[i]) {
+		i++
+	}
+
+	return i
+}
+
+func trimTagWhitespace(src []byte) (out []byte) {
+	start := skipTagWhitespace(src, 0)
+	end := len(src)
+	for end > start && isTagWhitespace(src[end-1]) {
+		end--
+	}
+
+	return src[start:end]
 }
 
 func loadPartial(baseDir, key string) (source []byte, err error) {

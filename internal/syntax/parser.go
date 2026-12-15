@@ -8,449 +8,364 @@ import (
 
 const maxSectionDepth = 1024
 
-const (
-	charLCurly      = '{'
-	charRCurly      = '}'
-	charPound       = '#'
-	charFSlash      = '/'
-	charSpace       = ' '
-	charNewline     = '\n'
-	charTab         = '\t'
-	charPeriod      = '.'
-	charCaret       = '^'
-	charGreaterThan = '>'
-
-	lowerCaseStart = 'a'
-	lowerCaseEnd   = 'z'
-	upperCaseStart = 'A'
-	upperCaseEnd   = 'Z'
-)
-
-const (
-	stateRootStart uint8 = iota
-	stateContainerStart
-	stateContainerOpen
-	stateValueOpen
-	stateValueEnd
-	stateValueClosing
-	stateUnescapedValueStart
-	stateUnescapedValueOpen
-	stateUnescapedValueEnd
-	stateUnescapedValueClosingA
-	stateUnescapedValueClosingB
-	stateSectionStart
-	stateSectionOpen
-	stateSectionEnd
-	stateSectionClosing
-	statePartialStart
-	statePartialOpen
-	statePartialEnd
-	statePartialClosing
-	stateError
+var (
+	defaultOpenDelim  = []byte("{{")
+	defaultCloseDelim = []byte("}}")
+	tripleCloseDelim  = []byte("}}}")
 )
 
 func newParser(source []byte, baseDir string) (out *parser) {
 	out = new(parser)
 	out.source = source
 	out.baseDir = baseDir
+	out.openDelim = defaultOpenDelim
+	out.closeDelim = defaultCloseDelim
+	out.lineClean = true
+	return out
+}
+
+func newParserWithPartials(source []byte, partials map[string][]byte) (out *parser) {
+	out = newParser(source, "")
+	out.sourceMap = partials
+	out.inMemory = true
+	return out
+}
+
+func newParserWithCache(source []byte, partials *partialCache) (out *parser) {
+	out = newParser(source, partials.baseDir)
+	out.partials = partials
+	out.sourceMap = partials.sourceMap
+	out.inMemory = partials.inMemory
 	return out
 }
 
 type parser struct {
-	key      string
-	source   []byte
-	state    uint8
-	index    int
-	start    int
-	keyStart int
-	tagStart int
-	offset   int
-	depth    int
-	tokens   []Token
-	ends     map[int]sectionEnd
-	partials *partialCache
-	baseDir  string
-	inverted bool
-	err      error
+	source     []byte
+	openDelim  []byte
+	closeDelim []byte
+	pos        int
+	lineStart  int
+	lineClean  bool
+	tokens     []Token
+	stack      []sectionFrame
+	partials   *partialCache
+	baseDir    string
+	sourceMap  map[string][]byte
+	inMemory   bool
 }
 
-// parse keeps state dispatch in the scan loop to avoid a call per source byte.
 func (p *parser) parse() (err error) {
-	for ; p.index < len(p.source); p.index++ {
-		v := p.source[p.index]
-		switch p.state {
-		case stateRootStart:
-			p.consumeRootStart(v)
+	for p.pos < len(p.source) {
+		rel := indexDelim(p.source[p.pos:], p.openDelim)
+		if rel < 0 {
+			p.emitText(p.pos, len(p.source))
+			p.pos = len(p.source)
+			break
+		}
 
-		case stateContainerStart:
-			p.consumeContainerStart(v)
-		case stateContainerOpen:
-			p.consumeContainerOpen(v)
-
-		case stateValueOpen:
-			p.consumeValueOpen(v)
-		case stateValueEnd:
-			p.consumeValueEnd(v)
-		case stateValueClosing:
-			p.consumeValueClosing(v, true)
-
-		case stateUnescapedValueStart:
-			p.consumeUnescapedValueStart(v)
-		case stateUnescapedValueOpen:
-			p.consumeUnescapedValueOpen(v)
-		case stateUnescapedValueEnd:
-			p.consumeUnescapedValueEnd(v)
-		case stateUnescapedValueClosingA:
-			p.consumeUnescapedValueClosing(v)
-		case stateUnescapedValueClosingB:
-			p.consumeValueClosing(v, false)
-
-		case stateSectionStart:
-			p.consumeSectionStart(v)
-		case stateSectionOpen:
-			p.consumeSectionOpen(v)
-		case stateSectionEnd:
-			p.consumeSectionEnd(v)
-		case stateSectionClosing:
-			p.consumeSectionClosing(v)
-
-		case statePartialStart:
-			p.consumePartialStart(v)
-		case statePartialOpen:
-			p.consumePartialOpen(v)
-		case statePartialEnd:
-			p.consumePartialEnd(v)
-		case statePartialClosing:
-			p.consumePartialClosing(v)
-
-		case stateError:
-			return p.getError()
+		tagStart := p.pos + rel
+		p.emitText(p.pos, tagStart)
+		if err = p.parseTag(tagStart); err != nil {
+			return err
 		}
 	}
 
-	if p.state == stateError {
-		return p.getError()
-	}
-
-	if p.start > -1 && p.start < len(p.source) {
-		p.tokens = append(p.tokens, Token{Kind: KindText, Start: p.start, End: len(p.source)})
+	if len(p.stack) > 0 {
+		return ErrInvalidSyntax
 	}
 
 	return nil
 }
 
-func (p *parser) getError() (err error) {
-	if p.err != nil {
-		return p.err
+func (p *parser) parseTag(tagStart int) (err error) {
+	if p.isTripleMustache(tagStart) {
+		return p.parseTripleMustache(tagStart)
 	}
 
-	return ErrInvalidSyntax
-}
-
-func (p *parser) consumeRootStart(b byte) {
-	if p.start == -1 {
-		p.start = p.index
+	afterOpen := tagStart + len(p.openDelim)
+	if afterOpen >= len(p.source) {
+		return ErrInvalidSyntax
 	}
 
-	if b != charLCurly {
-		next := bytes.IndexByte(p.source[p.index+1:], charLCurly)
-		if next < 0 {
-			p.index = len(p.source)
-			return
-		}
-
-		p.index += next + 1
+	if p.source[afterOpen] == '=' {
+		return p.parseSetDelimiter(tagStart, afterOpen)
 	}
 
-	p.state = stateContainerStart
-}
-
-func (p *parser) consumeContainerStart(b byte) {
-	if b != charLCurly {
-		p.state = stateRootStart
-		return
+	sigilIdx := skipTagWhitespace(p.source, afterOpen)
+	if sigilIdx >= len(p.source) {
+		return ErrInvalidSyntax
 	}
 
-	p.tagStart = p.index - 1
-	if p.start < p.index-1 {
-		p.tokens = append(p.tokens, Token{
-			Kind:  KindText,
-			Start: p.start,
-			End:   p.index - 1,
-		})
-	}
-
-	p.state = stateContainerOpen
-}
-
-func (p *parser) consumeContainerOpen(b byte) {
-	switch {
-	case isWhiteSpace(b):
-	case isChar(b), b == charPeriod:
-		p.keyStart = p.index
-		p.state = stateValueOpen
-	case b == charLCurly:
-		p.state = stateUnescapedValueStart
-	case b == charPound:
-		p.inverted = false
-		p.state = stateSectionStart
-	case b == charCaret:
-		p.inverted = true
-		p.state = stateSectionStart
-	case b == charGreaterThan:
-		p.state = statePartialStart
-
+	switch p.source[sigilIdx] {
+	case '!':
+		return p.parseComment(tagStart, sigilIdx+1)
+	case '#':
+		return p.parseSectionOpen(tagStart, sigilIdx+1, false)
+	case '^':
+		return p.parseSectionOpen(tagStart, sigilIdx+1, true)
+	case '/':
+		return p.parseSectionClose(tagStart, sigilIdx+1)
+	case '>':
+		return p.parsePartial(tagStart, sigilIdx+1)
+	case '&':
+		return p.parseValue(sigilIdx+1, false)
 	default:
-		p.state = stateError
+		return p.parseValue(sigilIdx, true)
 	}
 }
 
-func (p *parser) consumeValueOpen(b byte) {
-	switch {
-	case isChar(b):
-	case b == charPeriod:
-	case isWhiteSpace(b):
-		p.key = string(p.source[p.keyStart:p.index])
-		p.state = stateValueEnd
-	case b == charRCurly:
-		p.key = string(p.source[p.keyStart:p.index])
-		p.state = stateValueClosing
-	default:
-		p.state = stateError
-	}
+func (p *parser) isTripleMustache(tagStart int) (ok bool) {
+	return len(p.openDelim) == 2 && p.openDelim[0] == '{' && p.openDelim[1] == '{' &&
+		len(p.closeDelim) == 2 && p.closeDelim[0] == '}' && p.closeDelim[1] == '}' &&
+		tagStart+2 < len(p.source) && p.source[tagStart+2] == '{'
 }
 
-func (p *parser) consumeValueEnd(b byte) {
-	switch {
-	case b == charRCurly:
-		p.state = stateValueClosing
-	case isWhiteSpace(b):
-	default:
-		p.state = stateError
-	}
-}
-
-func (p *parser) consumeValueClosing(b byte, escape bool) {
-	if b != charRCurly {
-		p.state = stateError
-		return
+func (p *parser) parseTripleMustache(tagStart int) (err error) {
+	start := tagStart + 3
+	rel := indexDelim(p.source[start:], tripleCloseDelim)
+	if rel < 0 {
+		return ErrInvalidSyntax
 	}
 
-	p.tokens = append(p.tokens, Token{
+	key, ok := parseTagKey(p.source[start:start+rel], false)
+	if !ok {
+		return ErrInvalidSyntax
+	}
+
+	p.appendToken(Token{
 		Kind:   KindValue,
-		Key:    p.key,
-		Escape: escape,
-		Path:   strings.Contains(p.key, "."),
+		Key:    key,
+		Escape: false,
+		Path:   strings.Contains(key, "."),
 	})
-
-	p.closeContainer()
+	p.lineClean = false
+	p.pos = start + rel + len(tripleCloseDelim)
+	return nil
 }
 
-func (p *parser) consumeUnescapedValueStart(b byte) {
-	switch {
-	case isWhiteSpace(b):
-	case isChar(b), b == charPeriod:
-		p.keyStart = p.index
-		p.state = stateUnescapedValueOpen
-	default:
-		p.state = stateError
+func (p *parser) parseSetDelimiter(tagStart, afterOpen int) (err error) {
+	start := afterOpen + 1
+	rel := indexDelim(p.source[start:], p.closeDelim)
+	if rel < 0 {
+		return ErrInvalidSyntax
 	}
+
+	closeIdx := start + rel
+	if closeIdx <= start || p.source[closeIdx-1] != '=' {
+		return ErrInvalidSyntax
+	}
+
+	openDelim, closeDelim, ok := parseDelimiters(p.source[start : closeIdx-1])
+	if !ok {
+		return ErrInvalidSyntax
+	}
+
+	tagEnd := closeIdx + len(p.closeDelim)
+	p.openDelim = openDelim
+	p.closeDelim = closeDelim
+	p.handleStandalone(tagStart, tagEnd, false)
+	return nil
 }
 
-func (p *parser) consumeUnescapedValueOpen(b byte) {
-	switch {
-	case isChar(b):
-	case b == charPeriod:
-	case isWhiteSpace(b):
-		p.key = string(p.source[p.keyStart:p.index])
-		p.state = stateUnescapedValueEnd
-	case b == charRCurly:
-		p.key = string(p.source[p.keyStart:p.index])
-		p.state = stateUnescapedValueClosingA
-	default:
-		p.state = stateError
+func (p *parser) parseComment(tagStart, bodyStart int) (err error) {
+	rel := indexDelim(p.source[bodyStart:], p.closeDelim)
+	if rel < 0 {
+		return ErrInvalidSyntax
 	}
+
+	tagEnd := bodyStart + rel + len(p.closeDelim)
+	p.handleStandalone(tagStart, tagEnd, false)
+	return nil
 }
 
-func (p *parser) consumeUnescapedValueEnd(b byte) {
-	switch {
-	case b == charRCurly:
-		p.state = stateUnescapedValueClosingA
-	case isWhiteSpace(b):
-	default:
-		p.state = stateError
+func (p *parser) parseSectionOpen(tagStart, bodyStart int, inverted bool) (err error) {
+	key, tagEnd, ok := p.readTagKey(bodyStart, false)
+	if !ok {
+		return ErrInvalidSyntax
 	}
+
+	if len(p.stack) >= maxSectionDepth {
+		return fmt.Errorf("parse section %q: max nesting depth (%d) exceeded: %w", key, maxSectionDepth, ErrInvalidSyntax)
+	}
+
+	_, standalone := p.handleStandalone(tagStart, tagEnd, false)
+	p.stack = append(p.stack, sectionFrame{
+		key:        key,
+		inverted:   inverted,
+		standalone: standalone,
+	})
+	return nil
 }
 
-func (p *parser) consumeUnescapedValueClosing(b byte) {
-	if b != charRCurly {
-		p.state = stateError
-		return
+func (p *parser) parseSectionClose(tagStart, bodyStart int) (err error) {
+	key, tagEnd, ok := p.readTagKey(bodyStart, false)
+	if !ok {
+		return ErrInvalidSyntax
 	}
 
-	p.state = stateUnescapedValueClosingB
-}
-
-func (p *parser) consumeSectionStart(b byte) {
-	switch {
-	case isChar(b), b == charPeriod:
-		p.state = stateSectionOpen
-		p.keyStart = p.index
-	case isWhiteSpace(b):
-	default:
-		p.state = stateError
-	}
-}
-
-func (p *parser) consumeSectionOpen(b byte) {
-	switch {
-	case isChar(b):
-	case b == charPeriod:
-	case isWhiteSpace(b):
-		p.key = string(p.source[p.keyStart:p.index])
-		p.state = stateSectionEnd
-	case b == charRCurly:
-		p.key = string(p.source[p.keyStart:p.index])
-		p.state = stateSectionClosing
-	default:
-		p.state = stateError
-	}
-}
-
-func (p *parser) consumeSectionEnd(b byte) {
-	switch {
-	case b == charRCurly:
-		p.state = stateSectionClosing
-	case isWhiteSpace(b):
-	default:
-		p.state = stateError
-	}
-}
-
-func (p *parser) consumeSectionClosing(b byte) {
-	if b != charRCurly {
-		p.state = stateError
-		return
+	n := len(p.stack)
+	if n == 0 {
+		return ErrInvalidSyntax
 	}
 
-	p.index++
-	start, end := p.sectionEnd()
-	if end == -1 {
-		p.state = stateError
-		return
+	frame := &p.stack[n-1]
+	if frame.key != key {
+		return ErrInvalidSyntax
 	}
 
-	var child Template
-	if child, p.err = p.parseChild(p.index, start); p.err != nil {
-		p.state = stateError
-		return
-	}
+	_, closeStandalone := p.handleStandalone(tagStart, tagEnd, false)
+	inverted := frame.inverted
+	standalone := frame.standalone
+	tmpl := makeTemplate(p.source, frame.tokens)
+	p.stack[n-1] = sectionFrame{}
+	p.stack = p.stack[:n-1]
 
-	switch p.inverted {
+	var kind TokenKind
+	switch inverted {
 	case true:
-		p.tokens = append(p.tokens, Token{Kind: KindInvertedSection, Key: p.key, Template: &child})
+		kind = KindInvertedSection
 	default:
-		p.tokens = append(p.tokens, Token{Kind: KindSection, Key: p.key, Template: &child})
+		kind = KindSection
 	}
 
-	p.index = end
-	p.closeContainer()
+	p.appendToken(Token{
+		Kind:            kind,
+		Key:             key,
+		Standalone:      standalone,
+		CloseStandalone: closeStandalone,
+		Template:        &tmpl,
+	})
+	return nil
 }
 
-func (p *parser) sectionEnd() (start, end int) {
-	if p.ends == nil {
-		p.ends = findSectionEnds(p.source)
-	}
-
-	if ending, found := p.ends[p.offset+p.tagStart]; found {
-		return ending.start - p.offset, ending.end - p.offset
-	}
-
-	// Keep the legacy scanner's treatment of unusual brace sequences.
-	start, end = findSectionEnd(p.source[p.index:])
-	if end == -1 {
-		return -1, -1
-	}
-
-	return p.index + start, p.index + end
-}
-
-func (p *parser) parseChild(start, end int) (out Template, err error) {
-	if p.depth >= maxSectionDepth {
-		return out, fmt.Errorf("parse section %q: max nesting depth (%d) exceeded: %w", p.key, maxSectionDepth, ErrInvalidSyntax)
-	}
-
-	child := newParser(p.source[start:end], p.baseDir)
-	child.depth = p.depth + 1
-	child.ends = p.ends
-	child.offset = p.offset + start
-	child.partials = p.partials
-	if err = child.parse(); err != nil {
-		return out, err
-	}
-
-	p.partials = child.partials
-	return makeTemplate(child.source, child.tokens), nil
-}
-
-func (p *parser) consumePartialStart(b byte) {
-	switch {
-	case isChar(b), b == charPeriod:
-		p.state = statePartialOpen
-		p.keyStart = p.index
-	case isWhiteSpace(b):
-	default:
-		p.state = stateError
-	}
-}
-
-func (p *parser) consumePartialOpen(b byte) {
-	switch {
-	case isChar(b), b == charPeriod, b == charFSlash:
-	case isWhiteSpace(b):
-		p.key = string(p.source[p.keyStart:p.index])
-		p.state = statePartialEnd
-	case b == charRCurly:
-		p.key = string(p.source[p.keyStart:p.index])
-		p.state = statePartialClosing
-	default:
-		p.state = stateError
-	}
-}
-
-func (p *parser) consumePartialEnd(b byte) {
-	switch {
-	case b == charRCurly:
-		p.state = statePartialClosing
-	case isWhiteSpace(b):
-	default:
-		p.state = stateError
-	}
-}
-
-func (p *parser) consumePartialClosing(b byte) {
-	if b != charRCurly {
-		p.state = stateError
-		return
+func (p *parser) parsePartial(tagStart, bodyStart int) (err error) {
+	key, tagEnd, ok := p.readTagKey(bodyStart, true)
+	if !ok {
+		return ErrInvalidSyntax
 	}
 
 	if p.partials == nil {
-		p.partials = newPartialCache()
+		p.partials = newPartialCache(p.baseDir, p.sourceMap, p.inMemory)
 	}
 
 	var child *Template
-	if child, p.err = p.partials.load(p.baseDir, p.key); p.err != nil {
-		p.state = stateError
+	if child, err = p.partials.load(key); err != nil {
+		return err
+	}
+
+	indent, standalone := p.handleStandalone(tagStart, tagEnd, true)
+	p.appendToken(Token{
+		Kind:       KindPartial,
+		Indent:     indent,
+		Standalone: standalone,
+		Template:   child,
+	})
+	return nil
+}
+
+func (p *parser) parseValue(bodyStart int, escape bool) (err error) {
+	key, tagEnd, ok := p.readTagKey(bodyStart, false)
+	if !ok {
+		return ErrInvalidSyntax
+	}
+
+	p.appendToken(Token{
+		Kind:   KindValue,
+		Key:    key,
+		Escape: escape,
+		Path:   strings.Contains(key, "."),
+	})
+	p.lineClean = false
+	p.pos = tagEnd
+	return nil
+}
+
+func (p *parser) readTagKey(bodyStart int, allowSlash bool) (key string, tagEnd int, ok bool) {
+	rel := indexDelim(p.source[bodyStart:], p.closeDelim)
+	if rel < 0 {
+		return "", 0, false
+	}
+
+	if key, ok = parseTagKey(p.source[bodyStart:bodyStart+rel], allowSlash); !ok {
+		return "", 0, false
+	}
+
+	return key, bodyStart + rel + len(p.closeDelim), true
+}
+
+func (p *parser) emitText(start, end int) {
+	if start >= end {
 		return
 	}
 
-	p.tokens = append(p.tokens, Token{Kind: KindPartial, Template: child})
-	p.closeContainer()
+	p.appendToken(Token{Kind: KindText, Start: start, End: end})
+	p.updateLineState(start, end)
 }
 
-func (p *parser) closeContainer() {
-	p.key = ""
-	p.start = -1
-	p.keyStart = -1
-	p.state = stateRootStart
+func (p *parser) updateLineState(start, end int) {
+	span := p.source[start:end]
+	if nl := bytes.LastIndexByte(span, '\n'); nl >= 0 {
+		p.lineStart = start + nl + 1
+		p.lineClean = isHorizontalWhitespace(span[nl+1:])
+		return
+	}
+
+	if p.lineClean && !isHorizontalWhitespace(span) {
+		p.lineClean = false
+	}
+}
+
+func (p *parser) handleStandalone(tagStart, tagEnd int, recordIndent bool) (indent string, standalone bool) {
+	if !p.lineClean {
+		p.lineClean = false
+		p.pos = tagEnd
+		return "", false
+	}
+
+	nextPos, ok := standaloneLineEnd(p.source, tagEnd)
+	if !ok {
+		p.lineClean = false
+		p.pos = tagEnd
+		return "", false
+	}
+
+	if recordIndent && p.lineStart < tagStart {
+		indent = string(p.source[p.lineStart:tagStart])
+	}
+
+	p.trimLineIndent(tagStart)
+	p.pos = nextPos
+	p.lineStart = nextPos
+	p.lineClean = true
+	return indent, true
+}
+
+func (p *parser) trimLineIndent(tagStart int) {
+	if p.lineStart >= tagStart {
+		return
+	}
+
+	tokens := p.currentTokens()
+	if n := len(*tokens); n > 0 {
+		last := &(*tokens)[n-1]
+		if last.Kind == KindText && last.End == tagStart {
+			last.End = p.lineStart
+			if last.Start == last.End {
+				*tokens = (*tokens)[:n-1]
+			}
+		}
+	}
+}
+
+func (p *parser) currentTokens() (out *[]Token) {
+	if len(p.stack) > 0 {
+		return &p.stack[len(p.stack)-1].tokens
+	}
+
+	return &p.tokens
+}
+
+func (p *parser) appendToken(tkn Token) {
+	dst := p.currentTokens()
+	*dst = append(*dst, tkn)
 }

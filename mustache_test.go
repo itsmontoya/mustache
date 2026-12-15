@@ -28,7 +28,7 @@ func Test_renderExamples(t *testing.T) {
 	longWant := strings.NewReplacer(
 		"{{ name }}", "Panda",
 		"{{ question }}", "how are you doing today",
-		"{{ injection }}", "&#60;script src=&#34;badsite.com/injectionPage&#34;/&#62;",
+		"{{ injection }}", "&lt;script src=&quot;badsite.com/injectionPage&quot;/&gt;",
 	).Replace(longExample)
 	var tests = []struct {
 		name   string
@@ -39,7 +39,7 @@ func Test_renderExamples(t *testing.T) {
 		{name: "very simple", source: "<div><p>{{ name }}<p></div>", data: data, want: "<div><p>Panda<p></div>"},
 		{name: "simple", source: "<div><p>Hello {{ name }}, {{ question }}?</p></div>", data: data, want: "<div><p>Hello Panda, how are you doing today?</p></div>"},
 		{name: "approved injection", source: "<head>{{{approvedInjection}}}</head>", data: data, want: "<head><script src=\"goodsite.com/apistuff\"/></head>"},
-		{name: "injection", source: "<div>{{ injection }}</div>", data: data, want: "<div>&#60;script src=&#34;badsite.com/injectionPage&#34;/&#62;</div>"},
+		{name: "injection", source: "<div>{{ injection }}</div>", data: data, want: "<div>&lt;script src=&quot;badsite.com/injectionPage&quot;/&gt;</div>"},
 		{name: "array", source: array, data: users, want: "<ul><li>Hello Panda!</li><li>Hi Gopher!</li></ul>"},
 		{name: "missing array", source: array, want: "<ul></ul><div><p>Oh noes!</div></p>"},
 		{name: "long", source: longExample, data: data, want: longWant},
