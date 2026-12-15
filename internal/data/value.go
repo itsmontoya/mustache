@@ -76,7 +76,19 @@ func (v Value) Lookup(key string) (out Value) {
 	}
 
 	var ok bool
-	if v, ok = v.Indirect(); !ok || v.desc == nil || v.Provider() {
+	if v, ok = v.Indirect(); !ok {
+		return out
+	}
+	return v.LookupResolved(key)
+}
+
+// LookupResolved resolves a key in a context already returned by Indirect.
+// Descendant lookups still resolve their own pointer and interface values.
+func (v Value) LookupResolved(key string) (out Value) {
+	if key == "." {
+		return v
+	}
+	if v.desc == nil || v.Provider() {
 		return out
 	}
 
@@ -85,7 +97,7 @@ func (v Value) Lookup(key string) (out Value) {
 	}
 
 	if first, rest, found := strings.Cut(key, "."); found {
-		return v.Lookup(first).Lookup(rest)
+		return v.LookupResolved(first).Lookup(rest)
 	}
 
 	return out
