@@ -14,20 +14,20 @@ Parsed templates and preconstructed data are reused. The first execution, includ
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 65.15 | 53.12 | 55.42 | 60.08 |
-| Value | 107.2 | 200.3 | 448.5 | 448.5 |
-| RepeatedValues | 476.7 | 2216 | 6086 | 5972 |
-| Escaped | 164.6 | 414.8 | 670.7 | 634.1 |
-| EscapeDense | 1152 | 5550 | 5794 | 5045 |
-| Unescaped | 95.99 | 151.3 | 168.7 | 400.2 |
-| Numbers | 178 | 502 | 1401 | 1413 |
-| MissingValue | 97.14 | 111.6 | 134.8 | 421.5 |
-| Section | 171 | 355.3 | 542.8 | 545.8 |
-| Inverted | 125 | 187.6 | 330.1 | 338.7 |
-| LargeTemplate | 3239 | 17715 | 49450 | 49243 |
-| List10 | 839.8 | 2126 | 4307 | 4239 |
-| List100 | 6714 | 18529 | 40346 | 40396 |
-| NestedSections | 331.5 | 678.6 | 1039 | 1042 |
+| Literal | 51.3 | 54.06 | 55.16 | 61.6 |
+| Value | 94.99 | 192.7 | 467.5 | 450.2 |
+| RepeatedValues | 467.7 | 2105 | 5713 | 5959 |
+| Escaped | 153.9 | 412.7 | 673.9 | 627.3 |
+| EscapeDense | 1171 | 5404 | 5577 | 5068 |
+| Unescaped | 76.67 | 140.2 | 163.7 | 405.7 |
+| Numbers | 168.4 | 507.3 | 1372 | 1435 |
+| MissingValue | 80.66 | 108.6 | 132.4 | 420.9 |
+| Section | 161.5 | 348.9 | 524.1 | 544.4 |
+| Inverted | 126.2 | 186.6 | 324 | 344.6 |
+| LargeTemplate | 3263 | 18182 | 49101 | 49534 |
+| List10 | 780.4 | 2120 | 4364 | 5417 |
+| List100 | 7622 | 23637 | 43714 | 42619 |
+| NestedSections | 347.2 | 722.7 | 1003 | 1047 |
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
@@ -54,20 +54,20 @@ Each operation parses resident source. Fixture construction and validation are e
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 59.8 | 132.8 | 844.3 | 1126 |
-| Value | 171.5 | 247.8 | 1554 | 1548 |
-| RepeatedValues | 1315 | 1764 | 11315 | 7159 |
-| Escaped | 171.9 | 245.2 | 1547 | 1550 |
-| EscapeDense | 97.81 | 254.4 | 1358 | 1359 |
-| Unescaped | 101.7 | 270.2 | 1089 | 1364 |
-| Numbers | 332.9 | 446 | 2814 | 2253 |
-| MissingValue | 180.8 | 247.1 | 2149 | 1573 |
-| Section | 363.7 | 473.2 | 2175 | 2206 |
-| Inverted | 243.7 | 349.1 | 1640 | 1936 |
-| LargeTemplate | 9959 | 11774 | 88964 | 52013 |
-| List10 | 373 | 469.7 | 2203 | 2191 |
-| List100 | 363.4 | 472.2 | 2180 | 2193 |
-| NestedSections | 452.1 | 659.4 | 2707 | 2714 |
+| Literal | 58.19 | 138.2 | 845.3 | 1106 |
+| Value | 168.1 | 243.3 | 1529 | 1541 |
+| RepeatedValues | 1314 | 1694 | 10995 | 6984 |
+| Escaped | 173.2 | 251.8 | 1533 | 1516 |
+| EscapeDense | 94.53 | 248.1 | 1337 | 1675 |
+| Unescaped | 113.2 | 290 | 1150 | 1462 |
+| Numbers | 344.9 | 436.5 | 2760 | 2204 |
+| MissingValue | 179.6 | 249.1 | 2104 | 1545 |
+| Section | 362.2 | 460.9 | 2133 | 2154 |
+| Inverted | 243.2 | 343.5 | 1606 | 1887 |
+| LargeTemplate | 9890 | 11990 | 91347 | 52283 |
+| List10 | 366.5 | 471.1 | 2179 | 2194 |
+| List100 | 368.7 | 479.8 | 2187 | 2192 |
+| NestedSections | 456.7 | 668.9 | 2717 | 2726 |
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
@@ -94,20 +94,20 @@ Each operation parses a fresh template and renders an owned string, including lo
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 138.7 | 186.9 | 916.6 | 5260 |
-| Value | 387.1 | 480.2 | 2105 | 6602 |
-| RepeatedValues | 1942 | 4180 | 17760 | 22633 |
-| Escaped | 448.7 | 693.6 | 2325 | 6758 |
-| EscapeDense | 1373 | 5965 | 7366 | 10982 |
-| Unescaped | 305.3 | 431.3 | 1289 | 6167 |
-| Numbers | 638.3 | 996.4 | 4418 | 8626 |
-| MissingValue | 388 | 377 | 2333 | 6533 |
-| Section | 680.8 | 857.3 | 2865 | 7301 |
-| Inverted | 570.3 | 545.4 | 2038 | 6446 |
-| LargeTemplate | 13369 | 30445 | 141697 | 145707 |
-| List10 | 1495 | 2639 | 6815 | 12046 |
-| List100 | 7498 | 19073 | 43359 | 48334 |
-| NestedSections | 1068 | 1374 | 3873 | 8895 |
+| Literal | 139.1 | 183.1 | 891.3 | 5143 |
+| Value | 380.2 | 467.1 | 2045 | 6802 |
+| RepeatedValues | 1949 | 4182 | 17519 | 22011 |
+| Escaped | 433.5 | 679.6 | 2280 | 6584 |
+| EscapeDense | 1362 | 5759 | 7132 | 10663 |
+| Unescaped | 294.4 | 417.2 | 1258 | 5988 |
+| Numbers | 623.4 | 963 | 4318 | 8436 |
+| MissingValue | 376.1 | 365.8 | 2275 | 6317 |
+| Section | 662.5 | 834.4 | 2767 | 7199 |
+| Inverted | 557.2 | 631.6 | 1985 | 6381 |
+| LargeTemplate | 13321 | 30001 | 136979 | 145051 |
+| List10 | 1960 | 3491 | 7214 | 13075 |
+| List100 | 7951 | 20548 | 48043 | 52262 |
+| NestedSections | 1168 | 1448 | 4073 | 13329 |
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
@@ -134,16 +134,46 @@ These root fixtures reuse a parsed template and encoder writing to `io.Discard`,
 
 | Workload | `ns/op` | `B/op` | `allocs/op` |
 | --- | ---: | ---: | ---: |
-| Provider (`InterfaceMap`) | 66.88 | 0 | 0 |
-| Struct | 117.8 | 0 | 0 |
-| StructPointer | 121.8 | 0 | 0 |
-| RawMap (`map[string]any`) | 93.42 | 0 | 0 |
-| Array | 188.9 | 0 | 0 |
-| ProviderList100 | 2977 | 0 | 0 |
-| TypedList100 | 4261 | 0 | 0 |
-| Cold parse + first render | 1085 | 2123 | 31 |
+| Provider (`InterfaceMap`) | 76.32 | 0 | 0 |
+| Struct | 191.7 | 0 | 0 |
+| StructPointer | 131.9 | 0 | 0 |
+| RawMap (`map[string]any`) | 102.7 | 0 | 0 |
+| Array | 200.4 | 0 | 0 |
+| ProviderList100 | 3257 | 0 | 0 |
+| TypedList100 | 4708 | 0 | 0 |
+| Cold parse + first render | 1190 | 2123 | 31 |
 
 Raw samples: [reflection/provider](results/readme-2026-12-15-reflection.txt). The default buffer retention policy is used for all these fixtures.
+
+## Literal startup-setting investigation
+
+An earlier version of PR #27 passed `-test.cpu=1` to precompiled benchmark binaries but omitted `GOMAXPROCS=1` from their startup environment. That did not match the documented invocation used for the earlier README snapshot. Its 65.15 ns/op local literal result prompted a controlled comparison.
+
+The same binaries were run under three startup settings, always with `-test.cpu=1` during measurement. The old library revision is `56bb811`, the current revision is `7ec7c4e`, and both use the same four-engine benchmark harness. Entries are medians of five 300 ms samples per engine, measured sequentially on the same host. This isolates startup settings without rebuilding the binaries between modes.
+
+| Startup GOMAXPROCS | Old Local ns/op | Current Local ns/op | Old cbroglie ns/op | Current cbroglie ns/op |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 53.34 | 52.88 | 54.82 | 54.51 |
+| unset | 65.31 | 68.35 | 56.38 | 56.26 |
+| 8 | 66.49 | 67.05 | 56.51 | 56.77 |
+
+The slowdown also reproduces on the old code when the startup setting changes; the matched `GOMAXPROCS=1` runs do not reproduce an implementation regression. This demonstrates sensitivity to process startup configuration on this host, not a claim about its precise runtime-level mechanism or every platform. The exact historical 49.64 ns/op sample median is not a guarantee for later runs.
+
+All primary tables and dated sample files in this report have been regenerated with `GOMAXPROCS=1` explicitly exported before process startup, as well as `-test.cpu=1`. The superseded samples remain in PR history rather than being used in the current tables.
+
+Diagnostic raw samples:
+
+- Startup `1`: [old](results/literal-startup-baseline-1.txt), [current](results/literal-startup-current-1.txt).
+- Startup `unset`: [old](results/literal-startup-baseline-unset.txt), [current](results/literal-startup-current-unset.txt).
+- Startup `8`: [old](results/literal-startup-baseline-8.txt), [current](results/literal-startup-current-8.txt).
+
+For each revision, reproduce the diagnostic with the same compiled benchmark binary:
+
+```sh
+GOMAXPROCS=1 ./comparison.test -test.run '^$' -test.bench '^BenchmarkRender$/Literal$/(Local|Cbroglie)$' -test.benchmem -test.benchtime=300ms -test.count=5 -test.cpu=1
+env -u GOMAXPROCS ./comparison.test -test.run '^$' -test.bench '^BenchmarkRender$/Literal$/(Local|Cbroglie)$' -test.benchmem -test.benchtime=300ms -test.count=5 -test.cpu=1
+GOMAXPROCS=8 ./comparison.test -test.run '^$' -test.bench '^BenchmarkRender$/Literal$/(Local|Cbroglie)$' -test.benchmem -test.benchtime=300ms -test.count=5 -test.cpu=1
+```
 
 ## Reproduction
 

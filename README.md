@@ -233,20 +233,20 @@ All four engines render equivalent raw map/list fixtures into a reset `strings.B
 
 | Workload | `itsmontoya/mustache` | `cbroglie/mustache` | `text/template + html` | `html/template` |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 65.15 | **53.12** | 55.42 | 60.08 |
-| Value | **107.2** | 200.3 | 448.5 | 448.5 |
-| RepeatedValues | **476.7** | 2216 | 6086 | 5972 |
-| Escaped | **164.6** | 414.8 | 670.7 | 634.1 |
-| EscapeDense | **1152** | 5550 | 5794 | 5045 |
-| Unescaped | **95.99** | 151.3 | 168.7 | 400.2 |
-| Numbers | **178** | 502 | 1401 | 1413 |
-| MissingValue | **97.14** | 111.6 | 134.8 | 421.5 |
-| Section | **171** | 355.3 | 542.8 | 545.8 |
-| Inverted | **125** | 187.6 | 330.1 | 338.7 |
-| LargeTemplate | **3239** | 17715 | 49450 | 49243 |
-| List10 | **839.8** | 2126 | 4307 | 4239 |
-| List100 | **6714** | 18529 | 40346 | 40396 |
-| NestedSections | **331.5** | 678.6 | 1039 | 1042 |
+| Literal | **51.3** | 54.06 | 55.16 | 61.6 |
+| Value | **94.99** | 192.7 | 467.5 | 450.2 |
+| RepeatedValues | **467.7** | 2105 | 5713 | 5959 |
+| Escaped | **153.9** | 412.7 | 673.9 | 627.3 |
+| EscapeDense | **1171** | 5404 | 5577 | 5068 |
+| Unescaped | **76.67** | 140.2 | 163.7 | 405.7 |
+| Numbers | **168.4** | 507.3 | 1372 | 1435 |
+| MissingValue | **80.66** | 108.6 | 132.4 | 420.9 |
+| Section | **161.5** | 348.9 | 524.1 | 544.4 |
+| Inverted | **126.2** | 186.6 | 324 | 344.6 |
+| LargeTemplate | **3263** | 18182 | 49101 | 49534 |
+| List10 | **780.4** | 2120 | 4364 | 5417 |
+| List100 | **7622** | 23637 | 43714 | 42619 |
+| NestedSections | **347.2** | 722.7 | 1003 | 1047 |
 
 **Allocations (`B/op / allocs/op`, lower is better—the single local allocation is the final `strings.Builder` buffer):**
 
@@ -275,20 +275,21 @@ Warm buffered renders to `io.Discard` reusing a parsed `*Template`, `*Encoder`, 
 
 | Workload | `ns/op` | `B/op` | `allocs/op` |
 | --- | ---: | ---: | ---: |
-| Provider (`InterfaceMap`) | 66.88 | 0 | 0 |
-| Struct | 117.8 | 0 | 0 |
-| StructPointer | 121.8 | 0 | 0 |
-| RawMap (`map[string]any`) | 93.42 | 0 | 0 |
-| Array | 188.9 | 0 | 0 |
-| ProviderList100 | 2977 | 0 | 0 |
-| TypedList100 | 4261 | 0 | 0 |
-| Cold parse + first render | 1085 | 2123 | 31 |
+| Provider (`InterfaceMap`) | 76.32 | 0 | 0 |
+| Struct | 191.7 | 0 | 0 |
+| StructPointer | 131.9 | 0 | 0 |
+| RawMap (`map[string]any`) | 102.7 | 0 | 0 |
+| Array | 200.4 | 0 | 0 |
+| ProviderList100 | 3257 | 0 | 0 |
+| TypedList100 | 4708 | 0 | 0 |
+| Cold parse + first render | 1190 | 2123 | 31 |
 
 *(Note: Buffer growth, pool misses, caller-side interface boxing, complex number formatting, and non-fast-path map types can still allocate on warm runs. See [raw samples](benchmarks/results/readme-2026-12-15-reflection.txt) and the [current comparison report](benchmarks/COMPARISON.md).)*
 
 ### Reproducing Benchmarks
 
 ```sh
+# Set GOMAXPROCS before process startup as well as passing -cpu=1.
 # Four-engine comparison (use -bench . for parse, render, and combined phases)
 (cd benchmarks && GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkRender$' -benchmem -benchtime=200ms -count=5 -cpu=1 ./...)
 

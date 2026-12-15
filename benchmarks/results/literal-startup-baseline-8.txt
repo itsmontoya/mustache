@@ -1,0 +1,15 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/mustache/benchmarks
+cpu: Apple M3
+BenchmarkRender/Literal/Local   	 7045543	        61.39 ns/op	 211.77 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Literal/Local   	 5350305	        65.83 ns/op	 197.48 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Literal/Local   	 5117042	        66.79 ns/op	 194.65 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Literal/Local   	 5147679	        66.49 ns/op	 195.53 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Literal/Local   	 5202794	        68.15 ns/op	 190.75 MB/s	      16 B/op	       1 allocs/op
+BenchmarkRender/Literal/Cbroglie         	 6391520	        56.44 ns/op	 230.34 MB/s	      56 B/op	       3 allocs/op
+BenchmarkRender/Literal/Cbroglie         	 6342526	        56.63 ns/op	 229.58 MB/s	      56 B/op	       3 allocs/op
+BenchmarkRender/Literal/Cbroglie         	 6391690	        59.51 ns/op	 218.43 MB/s	      56 B/op	       3 allocs/op
+BenchmarkRender/Literal/Cbroglie         	 6406591	        56.36 ns/op	 230.66 MB/s	      56 B/op	       3 allocs/op
+BenchmarkRender/Literal/Cbroglie         	 6388641	        56.51 ns/op	 230.06 MB/s	      56 B/op	       3 allocs/op
+PASS

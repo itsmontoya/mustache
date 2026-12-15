@@ -11,6 +11,8 @@ go test -run '^$' -bench . -benchtime=1x ./...
 GOMAXPROCS=1 go test -run '^$' -bench . -benchmem -benchtime=200ms -count=5 -cpu=1 ./... > results/comparison.txt
 ```
 
+Set `GOMAXPROCS=1` in the environment before starting the benchmark process, including when invoking a precompiled test binary. Keep `-cpu=1` (or `-test.cpu=1` for the binary) too. The flag controls benchmark execution but does not give the process the same startup configuration. The [literal investigation](COMPARISON.md#literal-startup-setting-investigation) records a measurable difference when the startup setting was omitted.
+
 The one-iteration run is a correctness smoke check. The repeated run measures steady-state performance without race or coverage instrumentation. Close other intensive workloads and use the same machine, Go version, CPU setting, and benchmark revision when comparing changes. Record results before and after a change; avoid comparing timing from different CI runners.
 
 The suite covers literal text, scalar and repeated values, sparse and dense escaping, unescaped text, numeric formatting, missing values, sections, inverted sections, nested sections, 10- and 100-element lists, and a larger template. Every fixture verifies the rendered output for all four engines before timing. Fixtures are also checked by normal tests and CI.
