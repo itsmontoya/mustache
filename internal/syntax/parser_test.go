@@ -35,19 +35,19 @@ func TestParse(t *testing.T) {
 		{
 			name:   "comment inside section",
 			source: "{{#a}}{{! {{/a} {{#b}}ok{{/a}}",
-			tokens: []Token{{Kind: KindSection, Key: "a", Template: &Template{Source: []byte("{{! {{/a} {{#b}}ok"), Tokens: []Token{{Kind: KindText, Start: 16, End: 18}}}}},
+			tokens: []Token{{Kind: KindSection, Key: "a", Template: &Template{Source: []byte("{{#a}}{{! {{/a} {{#b}}ok{{/a}}"), Tokens: []Token{{Kind: KindText, Start: 22, End: 24}}}}},
 		},
 		{name: "adjacent", source: "{{a}}{{b}}", tokens: []Token{{Kind: KindValue, Key: "a", Escape: true}, {Kind: KindValue, Key: "b", Escape: true}}},
 		{name: "single braces", source: "a{b}c{", tokens: []Token{{Kind: KindText, Start: 0, End: 6}}},
 		{
 			name:   "section",
 			source: "{{#show}}ok{{/show}}",
-			tokens: []Token{{Kind: KindSection, Key: "show", Template: &Template{Source: []byte("ok"), Tokens: []Token{{Kind: KindText, Start: 0, End: 2}}}}},
+			tokens: []Token{{Kind: KindSection, Key: "show", Template: &Template{Source: []byte("{{#show}}ok{{/show}}"), Tokens: []Token{{Kind: KindText, Start: 9, End: 11}}}}},
 		},
 		{
 			name:   "inverted section",
 			source: "{{^show}}no{{/show}}",
-			tokens: []Token{{Kind: KindInvertedSection, Key: "show", Template: &Template{Source: []byte("no"), Tokens: []Token{{Kind: KindText, Start: 0, End: 2}}}}},
+			tokens: []Token{{Kind: KindInvertedSection, Key: "show", Template: &Template{Source: []byte("{{^show}}no{{/show}}"), Tokens: []Token{{Kind: KindText, Start: 9, End: 11}}}}},
 		},
 	}
 
@@ -107,7 +107,7 @@ func TestParseNestedSections(t *testing.T) {
 				tmpl = *section.Template
 			}
 
-			if string(tmpl.Source) != "body" || !reflect.DeepEqual(tmpl.Tokens, []Token{{Kind: KindText, Start: 0, End: 4}}) {
+			if len(tmpl.Tokens) != 1 || tmpl.Tokens[0].Kind != KindText || string(tmpl.Source[tmpl.Tokens[0].Start:tmpl.Tokens[0].End]) != "body" {
 				t.Errorf("innermost template = %#v, want literal body", tmpl)
 			}
 		})
@@ -145,30 +145,100 @@ func TestParseMaxSectionDepth(t *testing.T) {
 	}
 }
 
-func Test_parser_sectionEndFallback(t *testing.T) {
+func TestParseCustomDelimiters(t *testing.T) {
 	var tests = []struct {
-		name  string
-		src   string
-		index int
-		start int
-		end   int
+		name   string
+		source string
+		tokens []Token
 	}{
-		{name: "body", src: "body{{/outer}}tail", start: 4, end: 13},
-		{name: "body after prefix", src: "prefix:body{{/outer}}tail", index: 7, start: 11, end: 20},
-		{name: "nested body", src: "prefix:{{#inner}}x{{/inner}}body{{/outer}}tail", index: 7, start: 32, end: 41},
-		{name: "missing closing tag", src: "prefix:body", index: 7, start: -1, end: -1},
+		{
+			name:   "pair and restore",
+			source: "{{=<% %>=}}<%name%><%={{ }}=%>{{other}}",
+			tokens: []Token{
+				{Kind: KindValue, Key: "name", Escape: true},
+				{Kind: KindValue, Key: "other", Escape: true},
+			},
+		},
+		{
+			name:   "single byte delimiters",
+			source: "{{=[ ]=}}[a][&b][#c]x[/c]",
+			tokens: []Token{
+				{Kind: KindValue, Key: "a", Escape: true},
+				{Kind: KindValue, Key: "b", Escape: false},
+				{Kind: KindSection, Key: "c", Template: &Template{
+					Source: []byte("{{=[ ]=}}[a][&b][#c]x[/c]"),
+					Tokens: []Token{{Kind: KindText, Start: 20, End: 21}},
+				}},
+			},
+		},
+		{
+			name:   "triple mustache disabled under custom delimiters",
+			source: "{{=<% %>=}}{{{x}}}<%name%>",
+			tokens: []Token{
+				{Kind: KindText, Start: 11, End: 18},
+				{Kind: KindValue, Key: "name", Escape: true},
+			},
+		},
+		{
+			name:   "triple brace custom delimiters",
+			source: "{{=<% %>=}}<%= {{{ }}} =%>{{{name}}}",
+			tokens: []Token{
+				{Kind: KindValue, Key: "name", Escape: true},
+			},
+		},
+		{
+			name:   "hyphen and question mark keys",
+			source: "{{foo-bar}}{{ok?}}",
+			tokens: []Token{
+				{Kind: KindValue, Key: "foo-bar", Escape: true},
+				{Kind: KindValue, Key: "ok?", Escape: true},
+			},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Body-only source has no indexed opening tag for its outer section.
-			p := newParser([]byte(tt.src), "")
-			p.index = tt.index
-			start, end := p.sectionEnd()
-			if start != tt.start || end != tt.end {
-				t.Errorf("section end = (%d, %d), want (%d, %d)", start, end, tt.start, tt.end)
+			tmpl, err := Parse([]byte(tt.source), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if !reflect.DeepEqual(tmpl.Tokens, tt.tokens) {
+				t.Errorf("Parse(%q).Tokens = %#v, want %#v", tt.source, tmpl.Tokens, tt.tokens)
 			}
 		})
+	}
+}
+
+func TestParseStandalonePartialIndent(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "item"), []byte("line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tmpl, err := Parse([]byte("a\n  \t{{>item}}\nb\n{{>item}}c"), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(tmpl.Tokens) != 5 {
+		t.Fatalf("token count = %d, want 5: %#v", len(tmpl.Tokens), tmpl.Tokens)
+	}
+
+	if got := string(tmpl.Source[tmpl.Tokens[0].Start:tmpl.Tokens[0].End]); got != "a\n" {
+		t.Errorf("first text = %q, want %q", got, "a\n")
+	}
+
+	if tmpl.Tokens[1].Kind != KindPartial || tmpl.Tokens[1].Indent != "  \t" {
+		t.Errorf("standalone partial = %#v, want indent %q", tmpl.Tokens[1], "  \t")
+	}
+
+	if got := string(tmpl.Source[tmpl.Tokens[2].Start:tmpl.Tokens[2].End]); got != "b\n" {
+		t.Errorf("second text = %q, want %q", got, "b\n")
+	}
+
+	if tmpl.Tokens[3].Kind != KindPartial || tmpl.Tokens[3].Indent != "" {
+		t.Errorf("inline partial = %#v, want empty indent", tmpl.Tokens[3])
 	}
 }
 
@@ -211,6 +281,16 @@ func TestParseInvalidSyntax(t *testing.T) {
 		{name: "partial character", src: "{{>a!}} tail"},
 		{name: "partial after whitespace", src: "{{>a x}} tail"},
 		{name: "partial closing", src: "{{>a}x} tail"},
+		{name: "delimiter empty", src: "{{=}} tail"},
+		{name: "delimiter blank", src: "{{==}} tail"},
+		{name: "delimiter equals only", src: "{{===}} tail"},
+		{name: "delimiter single", src: "{{=a=}} tail"},
+		{name: "delimiter three", src: "{{=a b c=}} tail"},
+		{name: "delimiter contains equals open", src: "{{=a=b c=}} tail"},
+		{name: "delimiter contains equals close", src: "{{=a b=c=}} tail"},
+		{name: "delimiter trailing space", src: "{{=a b = }} tail"},
+		{name: "delimiter leading space", src: "{{ =a b=}} tail"},
+		{name: "delimiter unclosed", src: "{{=a b tail"},
 	}
 
 	for _, tt := range tests {

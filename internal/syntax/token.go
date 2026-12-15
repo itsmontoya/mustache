@@ -25,5 +25,6 @@ type Token struct {
 	Start    int
 	End      int
 	Key      string
+	Indent   string
 	Template *Template
 }
