@@ -60,7 +60,21 @@ func (r *Renderer) renderValue(v data.Value) (err error) {
 	}
 
 	if v.Provider() {
-		return renderProvider(r.t, v, r.buf, r.cache)
+		a, valid := v.Interface().(Marshaler)
+		if !valid {
+			return ErrUnsupportedType
+		}
+		r.a = a
+		r.forEachSet = false
+		r.scalarMap = nil
+		r.value = data.Value{}
+		return a.MarshalMustache(r)
+	}
+	// Clear callback state when a list switches back to reflected items.
+	if r.a != nil {
+		r.a = nil
+		r.forEachSet = false
+		r.scalarMap = nil
 	}
 
 	if _, ok = v.Empty(); !ok {

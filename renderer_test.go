@@ -2,7 +2,11 @@ package mustache
 
 import (
 	"errors"
+	"fmt"
+	"github.com/itsmontoya/mustache/internal/data"
+	"reflect"
 	"testing"
+	"time"
 )
 
 func Test_Renderer_ForEach(t *testing.T) {
@@ -135,5 +139,18 @@ func Test_Renderer_render(t *testing.T) {
 				t.Errorf("rendered %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func Test_Renderer_renderValueProviderMismatch(t *testing.T) {
+	tmpl, err := Parse([]byte("{{.}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRenderer(tmpl, nil)
+	defer tmpl.bp.Put(r.buf)
+	c := data.NewCache(reflect.TypeFor[fmt.Stringer]())
+	if err = r.renderValue(c.MakeValue(time.Second)); err != ErrUnsupportedType {
+		t.Fatalf("renderValue = %v, want unsupported provider", err)
 	}
 }
