@@ -25,9 +25,9 @@ func newTemplate(tree syntax.Template) (out *Template) {
 	case 0:
 		out.literal = true
 	case 1:
-		if text, ok := tree.Tokens[0].(syntax.Text); ok {
+		if tree.Tokens[0].Kind == syntax.KindText {
 			out.literal = true
-			out.literalBytes = tree.Source[text.Start:text.End]
+			out.literalBytes = tree.Source[tree.Tokens[0].Start:tree.Tokens[0].End]
 		}
 	}
 

@@ -19,22 +19,22 @@ func TestParse(t *testing.T) {
 		tokens []Token
 	}{
 		{name: "empty"},
-		{name: "literal", source: "hello", tokens: []Token{Text{Start: 0, End: 5}}},
-		{name: "dotted", source: "{{person.name}}", tokens: []Token{Value{Key: "person.name", Escape: true, Path: true}}},
-		{name: "current", source: "{{.}}", tokens: []Token{Value{Key: ".", Escape: true, Path: true}}},
-		{name: "escaped", source: "{{name}}", tokens: []Token{Value{Key: "name", Escape: true}}},
-		{name: "unescaped", source: "{{{html}}}", tokens: []Token{Value{Key: "html"}}},
-		{name: "adjacent", source: "{{a}}{{b}}", tokens: []Token{Value{Key: "a", Escape: true}, Value{Key: "b", Escape: true}}},
-		{name: "single braces", source: "a{b}c{", tokens: []Token{Text{Start: 0, End: 6}}},
+		{name: "literal", source: "hello", tokens: []Token{{Kind: KindText, Start: 0, End: 5}}},
+		{name: "dotted", source: "{{person.name}}", tokens: []Token{{Kind: KindValue, Key: "person.name", Escape: true, Path: true}}},
+		{name: "current", source: "{{.}}", tokens: []Token{{Kind: KindValue, Key: ".", Escape: true, Path: true}}},
+		{name: "escaped", source: "{{name}}", tokens: []Token{{Kind: KindValue, Key: "name", Escape: true}}},
+		{name: "unescaped", source: "{{{html}}}", tokens: []Token{{Kind: KindValue, Key: "html"}}},
+		{name: "adjacent", source: "{{a}}{{b}}", tokens: []Token{{Kind: KindValue, Key: "a", Escape: true}, {Kind: KindValue, Key: "b", Escape: true}}},
+		{name: "single braces", source: "a{b}c{", tokens: []Token{{Kind: KindText, Start: 0, End: 6}}},
 		{
 			name:   "section",
 			source: "{{#show}}ok{{/show}}",
-			tokens: []Token{Section{Key: "show", Template: &Template{Source: []byte("ok"), Tokens: []Token{Text{Start: 0, End: 2}}}}},
+			tokens: []Token{{Kind: KindSection, Key: "show", Template: &Template{Source: []byte("ok"), Tokens: []Token{{Kind: KindText, Start: 0, End: 2}}}}},
 		},
 		{
 			name:   "inverted section",
 			source: "{{^show}}no{{/show}}",
-			tokens: []Token{InvertedSection{Key: "show", Template: &Template{Source: []byte("no"), Tokens: []Token{Text{Start: 0, End: 2}}}}},
+			tokens: []Token{{Kind: KindInvertedSection, Key: "show", Template: &Template{Source: []byte("no"), Tokens: []Token{{Kind: KindText, Start: 0, End: 2}}}}},
 		},
 	}
 
@@ -61,9 +61,9 @@ func TestParseKeys(t *testing.T) {
 	}
 
 	var keys []string
-	for _, token := range tmpl.Tokens {
-		if v, ok := token.(Value); ok {
-			keys = append(keys, v.Key)
+	for i := range tmpl.Tokens {
+		if tmpl.Tokens[i].Kind == KindValue {
+			keys = append(keys, tmpl.Tokens[i].Key)
 		}
 	}
 
@@ -86,15 +86,15 @@ func TestParseNestedSections(t *testing.T) {
 					t.Fatalf("level %d has %d tokens, want one", i, len(tmpl.Tokens))
 				}
 
-				section, ok := tmpl.Tokens[0].(Section)
-				if !ok || section.Key != "x" {
+				section := tmpl.Tokens[0]
+				if section.Kind != KindSection || section.Key != "x" {
 					t.Fatalf("level %d token = %#v, want section x", i, tmpl.Tokens[0])
 				}
 
 				tmpl = *section.Template
 			}
 
-			if string(tmpl.Source) != "body" || !reflect.DeepEqual(tmpl.Tokens, []Token{Text{Start: 0, End: 4}}) {
+			if string(tmpl.Source) != "body" || !reflect.DeepEqual(tmpl.Tokens, []Token{{Kind: KindText, Start: 0, End: 4}}) {
 				t.Errorf("innermost template = %#v, want literal body", tmpl)
 			}
 		})
@@ -234,8 +234,8 @@ func TestParsePartialSnapshots(t *testing.T) {
 			t.Fatalf("partial parsed into %d tokens, want one", len(tmpl.Tokens))
 		}
 
-		partial, ok := tmpl.Tokens[0].(Partial)
-		if !ok || partial.Template == nil {
+		partial := tmpl.Tokens[0]
+		if partial.Kind != KindPartial || partial.Template == nil {
 			t.Fatalf("partial token = %#v, want a partial with a child template", tmpl.Tokens[0])
 		}
 
