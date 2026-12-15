@@ -269,3 +269,18 @@ func Test_escapeTable(t *testing.T) {
 		}
 	}
 }
+
+func Test_renderProviderTypeMismatch(t *testing.T) {
+	tmpl, err := Parse([]byte("{{.}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	buf.WriteString("prefix:")
+	if err = renderProvider(&tmpl.tree, tmpl.cache.MakeValue(42), &buf, tmpl.cache); err != ErrUnsupportedType {
+		t.Fatalf("renderProvider = %v, want unsupported", err)
+	}
+	if buf.String() != "prefix:" {
+		t.Fatalf("renderProvider changed output to %q", buf.String())
+	}
+}

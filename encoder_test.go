@@ -899,3 +899,41 @@ func BenchmarkEncoderScalarMaps(b *testing.B) {
 		})
 	}
 }
+
+func Test_Encoder_EncodeProviderListReuse(t *testing.T) {
+	var tests = []struct {
+		name, source, want string
+		data               interface{}
+	}{
+		{name: "nil callback after reflected item", source: "{{#.}}[{{Name}}]{{/.}}", data: []interface{}{struct{ Name string }{"field"}, nilMarshaler{}, InterfaceMap{"Name": "last"}}, want: "[field][][last]"},
+		{name: "provider followed by reflected context", source: "{{#.}}[{{#show}}{{Name}}{{/show}}{{^missing}}!{{/missing}}]{{/.}}", data: []interface{}{InterfaceMap{"show": true, "Name": "provider"}, struct{ show bool }{}, map[string]interface{}{"show": true, "Name": "map"}}, want: "[provider!][!][map!]"},
+		{name: "adapter reset", source: "{{#.}}[{{Name}}]{{/.}}", data: []interface{}{StringMap{"Name": "string"}, BytesMap{"Name": []byte("bytes")}, nilMarshaler{}, reflectionProvider{}, nil}, want: "[string][bytes][][custom][]"},
+		{name: "nested providers", source: "{{#.}}{{#Items}}[{{Name}}]{{/Items}}{{/.}}", data: []Marshaler{InterfaceMap{"Items": []Marshaler{InterfaceMap{"Name": "one"}, InterfaceMap{"Name": "two"}}}, InterfaceMap{"Items": []Marshaler{InterfaceMap{"Name": "three"}}}}, want: "[one][two][three]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := test([]byte(tt.source), tt.data, tt.want); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	tmpl, err := Parse([]byte("before{{#.}}{{Name}}{{/.}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	providerErr := errors.New("provider list failed")
+	w := outputWriter{limit: -1, data: []byte("prefix:")}
+	enc := NewEncoder(&w)
+	if err = enc.Encode(tmpl, []Marshaler{InterfaceMap{"Name": "first"}, failingMarshaler{err: providerErr}}); !errors.Is(err, providerErr) {
+		t.Fatalf("Encode = %v", err)
+	}
+	if w.calls != 0 || string(w.data) != "prefix:" {
+		t.Fatal("provider error changed writer")
+	}
+	if err = enc.Encode(tmpl, []Marshaler{InterfaceMap{"Name": "next"}}); err != nil {
+		t.Fatal(err)
+	}
+	if string(w.data) != "prefix:beforenext" {
+		t.Fatalf("reuse = %q", w.data)
+	}
+}
