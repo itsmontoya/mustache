@@ -51,6 +51,10 @@ func (e *Encoder) Encode(tmpl *Template, data interface{}) (err error) {
 		return errors.New("encode template: nil template")
 	}
 
+	if data == nil && tmpl.literal {
+		return e.writeOutput(tmpl.literalBytes)
+	}
+
 	pool := tmpl.bp
 	if e.bp != nil {
 		pool = e.bp
@@ -62,12 +66,16 @@ func (e *Encoder) Encode(tmpl *Template, data interface{}) (err error) {
 		return err
 	}
 
+	return e.writeOutput(buf.Bytes())
+}
+
+func (e *Encoder) writeOutput(b []byte) (err error) {
 	var n int
-	if n, err = e.w.Write(buf.Bytes()); err != nil {
+	if n, err = e.w.Write(b); err != nil {
 		return fmt.Errorf("encode template: write output: %w", err)
 	}
 
-	if n != buf.Len() {
+	if n != len(b) {
 		return fmt.Errorf("encode template: write output: %w", io.ErrShortWrite)
 	}
 

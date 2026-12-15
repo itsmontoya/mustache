@@ -1,4 +1,29 @@
 package syntax
 
-// Token is a Text, Value, Section, or InvertedSection in a parsed template.
-type Token interface{}
+// TokenKind identifies the syntax construct represented by a Token.
+type TokenKind uint8
+
+const (
+	// KindText identifies literal bytes in the template source.
+	KindText TokenKind = iota
+	// KindValue identifies a lookup and whether its output is escaped.
+	KindValue
+	// KindSection renders a child template using a selected value.
+	KindSection
+	// KindInvertedSection renders a child template for an empty value.
+	KindInvertedSection
+	// KindPartial includes a child template without applying section truthiness.
+	KindPartial
+)
+
+// Token represents a parsed template element in a contiguous token slice.
+type Token struct {
+	Kind   TokenKind
+	Escape bool
+	// Path distinguishes dotted keys, including the current-context key.
+	Path     bool
+	Start    int
+	End      int
+	Key      string
+	Template *Template
+}

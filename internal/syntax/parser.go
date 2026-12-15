@@ -130,7 +130,7 @@ func (p *parser) parse() (err error) {
 	}
 
 	if p.start > -1 && p.start < len(p.source) {
-		p.tokens = append(p.tokens, Text{Start: p.start, End: len(p.source)})
+		p.tokens = append(p.tokens, Token{Kind: KindText, Start: p.start, End: len(p.source)})
 	}
 
 	return nil
@@ -170,7 +170,8 @@ func (p *parser) consumeContainerStart(b byte) {
 
 	p.tagStart = p.index - 1
 	if p.start < p.index-1 {
-		p.tokens = append(p.tokens, Text{
+		p.tokens = append(p.tokens, Token{
+			Kind:  KindText,
 			Start: p.start,
 			End:   p.index - 1,
 		})
@@ -232,7 +233,8 @@ func (p *parser) consumeValueClosing(b byte, escape bool) {
 		return
 	}
 
-	p.tokens = append(p.tokens, Value{
+	p.tokens = append(p.tokens, Token{
+		Kind:   KindValue,
 		Key:    p.key,
 		Escape: escape,
 		Path:   strings.Contains(p.key, "."),
@@ -244,7 +246,7 @@ func (p *parser) consumeValueClosing(b byte, escape bool) {
 func (p *parser) consumeUnescapedValueStart(b byte) {
 	switch {
 	case isWhiteSpace(b):
-	case isChar(b):
+	case isChar(b), b == charPeriod:
 		p.keyStart = p.index
 		p.state = stateUnescapedValueOpen
 	default:
@@ -343,9 +345,9 @@ func (p *parser) consumeSectionClosing(b byte) {
 
 	switch p.inverted {
 	case true:
-		p.tokens = append(p.tokens, InvertedSection{Key: p.key, Template: &child})
+		p.tokens = append(p.tokens, Token{Kind: KindInvertedSection, Key: p.key, Template: &child})
 	default:
-		p.tokens = append(p.tokens, Section{Key: p.key, Template: &child})
+		p.tokens = append(p.tokens, Token{Kind: KindSection, Key: p.key, Template: &child})
 	}
 
 	p.index = end
@@ -435,7 +437,7 @@ func (p *parser) consumePartialClosing(b byte) {
 		return
 	}
 
-	p.tokens = append(p.tokens, Partial{Template: child})
+	p.tokens = append(p.tokens, Token{Kind: KindPartial, Template: child})
 	p.closeContainer()
 }
 

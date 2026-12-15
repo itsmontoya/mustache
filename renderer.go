@@ -8,15 +8,6 @@ import (
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
-func newRenderer(t *Template, a Marshaler) (out *Renderer) {
-	out = new(Renderer)
-	out.t = &t.tree
-	out.a = a
-	out.cache = t.cache
-	out.buf = t.bp.Get()
-	return out
-}
-
 // Renderer resolves template keys through a Marshaler provider or cached reflection.
 type Renderer struct {
 	t     *syntax.Template
@@ -31,18 +22,19 @@ type Renderer struct {
 }
 
 func (r *Renderer) render(get func(string) interface{}) (err error) {
-	for _, tkn := range r.t.Tokens {
-		switch tt := tkn.(type) {
-		case syntax.Text:
-			r.buf.Write(r.t.Source[tt.Start:tt.End])
-		case syntax.Value:
-			err = r.processValue(tt, get)
-		case syntax.Section:
-			err = r.processSection(tt, get)
-		case syntax.InvertedSection:
-			err = r.processInvertedSection(tt, get)
-		case syntax.Partial:
-			err = r.renderContext(tt.Template)
+	for i := range r.t.Tokens {
+		tkn := &r.t.Tokens[i]
+		switch tkn.Kind {
+		case syntax.KindText:
+			r.buf.Write(r.t.Source[tkn.Start:tkn.End])
+		case syntax.KindValue:
+			err = r.processValue(tkn, get)
+		case syntax.KindSection:
+			err = r.processSection(tkn, get)
+		case syntax.KindInvertedSection:
+			err = r.processInvertedSection(tkn, get)
+		case syntax.KindPartial:
+			err = r.renderContext(tkn.Template)
 		}
 
 		if err != nil {
@@ -85,7 +77,7 @@ func (r *Renderer) renderValue(v data.Value) (err error) {
 	return r.render(nil)
 }
 
-func (r *Renderer) processValue(tkn syntax.Value, get func(string) interface{}) (err error) {
+func (r *Renderer) processValue(tkn *syntax.Token, get func(string) interface{}) (err error) {
 	if get == nil {
 		if !tkn.Path && r.value.Kind() == reflect.Map {
 			return r.processMapValue(tkn)
@@ -105,7 +97,7 @@ func (r *Renderer) processValue(tkn syntax.Value, get func(string) interface{}) 
 	return r.writeValue(tkn, get(tkn.Key))
 }
 
-func (r *Renderer) processMapValue(tkn syntax.Value) (err error) {
+func (r *Renderer) processMapValue(tkn *syntax.Token) (err error) {
 	switch m := r.value.Interface().(type) {
 	case map[string]interface{}:
 		return r.writeValue(tkn, m[tkn.Key])
@@ -119,7 +111,7 @@ func (r *Renderer) processMapValue(tkn syntax.Value) (err error) {
 	return r.writeReflected(tkn, r.value.LookupResolved(tkn.Key))
 }
 
-func (r *Renderer) writeValue(tkn syntax.Value, value interface{}) (err error) {
+func (r *Renderer) writeValue(tkn *syntax.Token, value interface{}) (err error) {
 	if s, ok := value.(string); ok {
 		r.writeString(s, tkn.Escape)
 
@@ -140,7 +132,7 @@ func (r *Renderer) writeValue(tkn syntax.Value, value interface{}) (err error) {
 	return nil
 }
 
-func (r *Renderer) writeReflected(tkn syntax.Value, v data.Value) (err error) {
+func (r *Renderer) writeReflected(tkn *syntax.Token, v data.Value) (err error) {
 	var ok bool
 	if v, ok = v.Indirect(); !ok || v.Provider() {
 		return ErrUnsupportedType
@@ -196,7 +188,7 @@ func (r *Renderer) lookup(key string, get func(string) interface{}) (out data.Va
 	return r.value.LookupResolved(key), nil
 }
 
-func (r *Renderer) processSection(tkn syntax.Section, get func(string) interface{}) (err error) {
+func (r *Renderer) processSection(tkn *syntax.Token, get func(string) interface{}) (err error) {
 	var v data.Value
 	if v, err = r.lookup(tkn.Key, get); err != nil {
 		return err
@@ -245,7 +237,7 @@ func (r *Renderer) renderList(t *syntax.Template, v data.Value) (err error) {
 	return nil
 }
 
-func (r *Renderer) processInvertedSection(tkn syntax.InvertedSection, get func(string) interface{}) (err error) {
+func (r *Renderer) processInvertedSection(tkn *syntax.Token, get func(string) interface{}) (err error) {
 	var v data.Value
 	if v, err = r.lookup(tkn.Key, get); err != nil {
 		return err

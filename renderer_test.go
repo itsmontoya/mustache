@@ -9,6 +9,15 @@ import (
 	"time"
 )
 
+func newRenderer(t *Template, a Marshaler) (out *Renderer) {
+	out = new(Renderer)
+	out.t = &t.tree
+	out.a = a
+	out.cache = t.cache
+	out.buf = t.bp.Get()
+	return out
+}
+
 func Test_Renderer_ForEach(t *testing.T) {
 	providerErr := errors.New("provider failed")
 	var tests = []struct {
