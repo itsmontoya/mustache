@@ -1,6 +1,9 @@
 package syntax
 
-import "fmt"
+import (
+	"fmt"
+	"path/filepath"
+)
 
 func newPartialCache() (out *partialCache) {
 	out = new(partialCache)
@@ -13,7 +16,8 @@ type partialCache struct {
 	templates map[string]*Template
 }
 
-func (c *partialCache) load(name, baseDir string) (out *Template, err error) {
+func (c *partialCache) load(baseDir, key string) (out *Template, err error) {
+	name := filepath.Join(baseDir, key)
 	if cached, found := c.templates[name]; found {
 		if cached == nil {
 			return nil, fmt.Errorf("load partial %q: recursive inclusion: %w", name, ErrInvalidSyntax)
@@ -24,7 +28,7 @@ func (c *partialCache) load(name, baseDir string) (out *Template, err error) {
 
 	c.templates[name] = nil
 	var source []byte
-	if source, err = loadPartial(name); err != nil {
+	if source, err = loadPartial(baseDir, key); err != nil {
 		delete(c.templates, name)
 		return nil, err
 	}

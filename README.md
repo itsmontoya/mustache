@@ -6,7 +6,7 @@
 [Coverage URL]: https://codecov.io/gh/itsmontoya/mustache
 [CI Badge]: https://github.com/itsmontoya/mustache/actions/workflows/ci.yml/badge.svg
 [CI URL]: https://github.com/itsmontoya/mustache/actions/workflows/ci.yml
-[Go Version Badge]: https://img.shields.io/badge/Go-1.27.3+-00ADD8?logo=go&logoColor=white
+[Go Version Badge]: https://img.shields.io/badge/Go-1.24+-00ADD8?logo=go&logoColor=white
 [Go Version URL]: go.mod
 [License Badge]: https://img.shields.io/badge/license-MIT-blue.svg
 [License URL]: LICENSE
@@ -22,11 +22,11 @@ High-throughput, pure-Go [Mustache](https://mustache.github.io/) template parser
 - **Ergonomic reflection + zero-reflection `Marshaler`**: Pass ordinary Go structs (`mustache:"..."` tags), pointers, slices, arrays, scalars, and maps directly to `Encoder.Encode`, or implement `mustache.Marshaler` for direct callback lookup.
 - **Concurrency-safe template reuse**: Share a parsed `*mustache.Template` (and its lazy type-metadata cache) concurrently across goroutines using per-writer `*mustache.Encoder` instances.
 
-**Scope & syntax boundaries:** `mustache` implements a focused, high-speed subset of Mustache: HTML-escaped (`{{name}}`) and triple-brace unescaped (`{{{html}}}`) interpolation, truthy/list sections (`{{#key}}...{{/key}}`), inverted sections (`{{^key}}...{{/key}}`), current-item scalars (`{{.}}`), and parse-time file partials (`{{>path}}`). It does **not** support Mustache comments (`{{! ... }}`), custom delimiter tags (`{{= ... =}}`), lambdas, or `{{&name}}` unescaping (use `{{{name}}}` instead). Section bodies bind strictly to the selected value without falling back up a parent-context lookup stack, and parser validation is intentionally lightweight (some unfinished tags or mismatched closing section names may be accepted).
+**Scope & syntax boundaries:** `mustache` implements a focused, high-speed subset of Mustache: HTML-escaped (`{{name}}`) and triple-brace unescaped (`{{{html}}}`) interpolation, truthy/list sections (`{{#key}}...{{/key}}`), inverted sections (`{{^key}}...{{/key}}`), current-item scalars (`{{.}}` and unescaped `{{{.}}}`), and parse-time file partials (`{{>path}}`). It does **not** support Mustache comments (`{{! ... }}`), custom delimiter tags (`{{= ... =}}`), lambdas, or `{{&name}}` unescaping (use `{{{name}}}` instead). Section bodies bind strictly to the selected value without falling back up a parent-context lookup stack, section nesting is capped at 1024 levels (returning `ErrInvalidSyntax` when exceeded), and parser validation is intentionally lightweight (some unfinished tags or mismatched closing section names may be accepted).
 
 ## Install
 
-Requires **Go 1.27.3+** ([go.mod](go.mod)).
+Requires **Go 1.24+** ([go.mod](go.mod)).
 
 ```sh
 go get github.com/itsmontoya/mustache
@@ -99,7 +99,7 @@ func main() {
 | `{{{html}}}` | Resolves `html` and writes it verbatim without escaping. |
 | `{{#enabled}}...{{/enabled}}` | Renders a truthy section or iterates a slice/array. Boolean `true` keeps the current data context; other truthy values bind the section to the selected value. |
 | `{{^items}}...{{/items}}` | Renders an inverted section (keeping the parent data context) for `false`, `nil`/missing keys, or empty strings, maps, slices, and arrays. |
-| `{{.}}` | Renders the current scalar value (root scalar or active list element). |
+| `{{.}}` / `{{{.}}}` | Renders the current scalar value (root scalar or active list element), HTML-escaped (`{{.}}`) or unescaped (`{{{.}}}`). |
 | `{{>card.mustache}}` | Inlines a partial file loaded relative to `baseDir` during `Parse`. |
 
 **Tag & path resolution**: Tag names accept ASCII letters, digits, underscores, and periods (`a-z`, `A-Z`, `0-9`, `_`, `.`), optionally padded with spaces, tabs, or newlines. On reflected structs and maps, dotted paths (`{{User.Name}}`) prefer an exact field or map key match first before traversing nested objects, stopping at any value that implements `Marshaler` (enter providers via a section instead). A `Marshaler` receives the requested key string literally.
@@ -126,7 +126,7 @@ if err := enc.Encode(tmpl, mustache.InterfaceMap{
 fmt.Println(out.String()) // [Go][Mustache] (or "No items" when empty)
 ```
 
-To iterate a slice or array passed directly as root data, wrap the body in `{{#.}}...{{/.}}`.
+To iterate a slice or array passed directly as root data, wrap the body in `{{#.}}...{{/.}}`. Section nesting (`{{#...}}` and `{{^...}}`) is capped at **1024** levels, returning `ErrInvalidSyntax` when exceeded.
 
 ### File Partials
 
@@ -146,8 +146,8 @@ if err := mustache.NewEncoder(&out).Encode(tmpl, mustache.StringMap{"name": "Gop
 fmt.Println(out.String()) // User: <b>Gopher</b>
 ```
 
-- **Path rules & snapshotting**: Partial paths accept letters, digits, underscores, periods, and forward slashes (e.g., `parts/card.mustache`). Every partial—including nested partials—resolves against the `baseDir` passed to `Parse`. Files are read at parse time, and duplicate references to the same resolved path share a single snapshot per `Parse` call (re-parse to pick up disk changes).
-- **Partial errors**: Recursive partial cycles are rejected. Partial syntax and I/O failures match `ErrInvalidSyntax` via `errors.Is`; file errors also wrap the underlying OS cause (such as `os.ErrNotExist`) and preserve both read and close causes alongside the path if both fail.
+- **Path rules & snapshotting**: Partial paths accept letters, digits, underscores, periods, and forward slashes (e.g., `parts/card.mustache`). Every partial—including nested partials—is confined to `baseDir` (or `.` when `baseDir` is empty) via `os.OpenInRoot`. Files are read at parse time, and duplicate references to the same resolved path share a single snapshot per `Parse` call (re-parse to pick up disk changes).
+- **Partial errors**: Parent-directory (`..`) traversal, symlinks escaping `baseDir`, and recursive partial cycles are rejected, returning `ErrInvalidSyntax` via `errors.Is`. Partial syntax and I/O failures also match `ErrInvalidSyntax`; file errors wrap the underlying OS cause (such as `os.ErrNotExist`) and preserve both read and close causes alongside the path if both fail.
 
 ## Data Binding: Reflection & Custom Providers
 

@@ -131,6 +131,35 @@ func TestParseInvalidSyntaxSentinel(t *testing.T) {
 	}
 }
 
+func TestParseMaxSectionDepth(t *testing.T) {
+	var tests = []struct {
+		name  string
+		depth int
+		valid bool
+	}{
+		{name: "at limit", depth: 1024, valid: true},
+		{name: "over limit", depth: 1025},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := strings.Repeat("{{#x}}", tt.depth) + "body" + strings.Repeat("{{/x}}", tt.depth)
+			tmpl, err := Parse([]byte(source), "")
+			if tt.valid {
+				if err != nil || tmpl == nil {
+					t.Fatalf("Parse depth %d = (%v, %v), want non-nil template and nil error", tt.depth, tmpl, err)
+				}
+
+				return
+			}
+
+			if !errors.Is(err, ErrInvalidSyntax) || tmpl != nil {
+				t.Errorf("Parse depth %d = (%v, %v), want (nil, ErrInvalidSyntax)", tt.depth, tmpl, err)
+			}
+		})
+	}
+}
+
 func TestParsePartialIOErrors(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "directory"), 0o700); err != nil {
@@ -145,13 +174,14 @@ func TestParsePartialIOErrors(t *testing.T) {
 		name    string
 		source  string
 		path    string
+		errPath string
 		missing bool
 	}{
-		{name: "open", source: "{{>missing.mustache}}", path: "missing.mustache", missing: true},
-		{name: "read", source: "{{>directory}}", path: "directory"},
-		{name: "nested partial", source: "{{>nested.mustache}}", path: "missing.mustache", missing: true},
-		{name: "section body", source: "{{#show}}{{>missing.mustache}}{{/show}}", path: "missing.mustache", missing: true},
-		{name: "inverted body", source: "{{^show}}{{>missing.mustache}}{{/show}}", path: "missing.mustache", missing: true},
+		{name: "open", source: "{{>missing.mustache}}", path: "missing.mustache", errPath: "missing.mustache", missing: true},
+		{name: "read", source: "{{>directory}}", path: "directory", errPath: filepath.Join(dir, "directory")},
+		{name: "nested partial", source: "{{>nested.mustache}}", path: "missing.mustache", errPath: "missing.mustache", missing: true},
+		{name: "section body", source: "{{#show}}{{>missing.mustache}}{{/show}}", path: "missing.mustache", errPath: "missing.mustache", missing: true},
+		{name: "inverted body", source: "{{^show}}{{>missing.mustache}}{{/show}}", path: "missing.mustache", errPath: "missing.mustache", missing: true},
 	}
 
 	for _, tt := range tests {
@@ -165,9 +195,84 @@ func TestParsePartialIOErrors(t *testing.T) {
 				t.Errorf("missing-file cause was lost: %v", err)
 			}
 
+			wantContext := filepath.Join(dir, tt.path)
+			if !strings.Contains(err.Error(), wantContext) {
+				t.Errorf("error lacks partial path %q: %v", wantContext, err)
+			}
+
 			var pathErr *os.PathError
-			if !errors.As(err, &pathErr) || pathErr.Path != filepath.Join(dir, tt.path) {
+			if !errors.As(err, &pathErr) || pathErr.Path != tt.errPath {
 				t.Errorf("file error was lost or has the wrong path: %v", err)
+			}
+		})
+	}
+}
+
+func TestParsePartialConfinement(t *testing.T) {
+	outer := t.TempDir()
+	baseDir := filepath.Join(outer, "base")
+	subDir := filepath.Join(baseDir, "sub")
+	if err := os.MkdirAll(subDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(outer, "outside.mustache"), []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(baseDir, "local.mustache"), []byte("local {{name}}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.WriteFile(filepath.Join(subDir, "card.mustache"), []byte("card {{name}}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Symlink("../outside.mustache", filepath.Join(baseDir, "escape.mustache")); err != nil {
+		t.Fatal(err)
+	}
+
+	var tests = []struct {
+		name    string
+		source  string
+		baseDir string
+		chdir   bool
+		want    string
+		wantErr bool
+	}{
+		{name: "direct parent traversal", source: "{{>../outside.mustache}}", baseDir: baseDir, wantErr: true},
+		{name: "nested parent traversal", source: "{{>sub/../../outside.mustache}}", baseDir: baseDir, wantErr: true},
+		{name: "symlink escape", source: "{{>escape.mustache}}", baseDir: baseDir, wantErr: true},
+		{name: "subdirectory partial", source: "{{>sub/card.mustache}}", baseDir: baseDir, want: "card Panda"},
+		{name: "empty baseDir local partial", source: "{{>local.mustache}}", chdir: true, want: "local Panda"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.chdir {
+				t.Chdir(baseDir)
+			}
+
+			tmpl, err := Parse([]byte(tt.source), tt.baseDir)
+			if tt.wantErr {
+				if !errors.Is(err, ErrInvalidSyntax) || tmpl != nil {
+					t.Fatalf("Parse(%q) = (%v, %v), want (nil, ErrInvalidSyntax)", tt.source, tmpl, err)
+				}
+
+				return
+			}
+
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, StringMap{"name": "Panda"}); err != nil {
+				t.Fatal(err)
+			}
+
+			if got := out.String(); got != tt.want {
+				t.Errorf("rendered %q, want %q", got, tt.want)
 			}
 		})
 	}

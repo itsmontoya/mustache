@@ -13,7 +13,7 @@ Tests assert rendered output, supported value conversions, section behavior, syn
 
 Coverage uses `-coverpkg=./...` so public API tests also exercise the internal parser and buffer package counters. Use the `total` reported by `go tool cover -func` for combined library coverage; individual test binaries may report a lower percentage because each one exercises only part of the library.
 
-Combined statement coverage is **100.0% (731 of 731 statements)**.
+Combined statement coverage is **100.0% (728 of 728 statements)**.
 
 Focused tests cover nil-provider rejection without changing buffered output and rejection of an unexported field by the private field lookup helper. A direct parser-helper test supplies a section body without its enclosing opening tag to exercise the legacy boundary fallback, checking nested sections, cursor-relative positions, and missing closing tags. These helper tests supplement public API tests; the coverage result uses no exclusions. Statement coverage does not establish complete syntax conformance or coverage of every possible input.
 
@@ -21,6 +21,12 @@ Reflection tests cover exported and embedded fields, tags, dotted paths, named t
 
 The syntax package has direct AST, scanner, and malformed-input tests; public API tests keep the rendering and error-mapping assertions. Fault-injected partial readers check read failures, close failures, and preservation of both causes. The encoder error tests also reject nil providers without writing output or panicking.
 
-Parser regression tests include adjacent tags, single braces, legacy mismatched closers, extra closing tags, 512 nested sections, repeated partials across inline sections, snapshot refresh between parses, and direct/indirect partial cycles. Buffer tests cover oversized outputs, the retention limit, and pools constructed with larger minimum capacities. Escaping tests include dense and sparse inputs, Unicode and binary data, and overlapping input/output capacity.
+Parser regression tests include adjacent tags, single braces, legacy mismatched closers, extra closing tags, nested sections up to the 1024-level limit (and 1025-level rejection with `ErrInvalidSyntax` for both `{{#...}}` and `{{^...}}`), repeated partials across inline sections, snapshot refresh between parses, direct/indirect partial cycles, and `os.OpenInRoot` partial confinement (rejecting parent-directory `..` traversal and symlinks escaping `baseDir`). Buffer tests cover oversized outputs, the retention limit, and pools constructed with larger minimum capacities. Escaping tests include dense and sparse inputs, Unicode and binary data, and overlapping input/output capacity.
+
+Fuzz targets `FuzzParse` and `FuzzEncode` exercise parser stability and error-atomicity invariants across arbitrary template inputs:
+
+```sh
+go test -run '^$' -fuzz '^FuzzParse$' -fuzztime=5s .
+```
 
 `BenchmarkEscaping`, the syntax package's `BenchmarkParseLiteral`, `BenchmarkParseNested`, and `BenchmarkParsePartials`, and the buffer package's `BenchmarkPool` isolate those costs. `BenchmarkEncoderParallel` shares an immutable warmed template and data between independent encoders; use `-cpu=1,4,8` to measure aggregate throughput separately from serial latency.

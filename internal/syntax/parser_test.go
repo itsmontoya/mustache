@@ -74,7 +74,7 @@ func TestParseKeys(t *testing.T) {
 }
 
 func TestParseNestedSections(t *testing.T) {
-	for _, depth := range []int{1, 16, 128, 512} {
+	for _, depth := range []int{1, 16, 128, 512, maxSectionDepth} {
 		t.Run(strconv.Itoa(depth), func(t *testing.T) {
 			source := strings.Repeat("{{#x}}", depth) + "body" + strings.Repeat("{{/x}}", depth)
 			tmpl, err := Parse([]byte(source), "")
@@ -97,6 +97,37 @@ func TestParseNestedSections(t *testing.T) {
 
 			if string(tmpl.Source) != "body" || !reflect.DeepEqual(tmpl.Tokens, []Token{{Kind: KindText, Start: 0, End: 4}}) {
 				t.Errorf("innermost template = %#v, want literal body", tmpl)
+			}
+		})
+	}
+}
+
+func TestParseMaxSectionDepth(t *testing.T) {
+	var tests = []struct {
+		name  string
+		open  string
+		depth int
+		valid bool
+	}{
+		{name: "section at limit", open: "{{#x}}", depth: maxSectionDepth, valid: true},
+		{name: "section over limit", open: "{{#x}}", depth: maxSectionDepth + 1},
+		{name: "inverted over limit", open: "{{^x}}", depth: maxSectionDepth + 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := strings.Repeat(tt.open, tt.depth) + "body" + strings.Repeat("{{/x}}", tt.depth)
+			tmpl, err := Parse([]byte(source), "")
+			if tt.valid {
+				if err != nil {
+					t.Fatalf("Parse depth %d unexpected error: %v", tt.depth, err)
+				}
+
+				return
+			}
+
+			if !errors.Is(err, ErrInvalidSyntax) || (tmpl.Source != nil || tmpl.Tokens != nil) {
+				t.Errorf("Parse depth %d = (%v, %v), want empty template and ErrInvalidSyntax", tt.depth, tmpl, err)
 			}
 		})
 	}

@@ -2,9 +2,11 @@ package syntax
 
 import (
 	"bytes"
-	"path/filepath"
+	"fmt"
 	"strings"
 )
+
+const maxSectionDepth = 1024
 
 const (
 	charLCurly      = '{'
@@ -63,6 +65,7 @@ type parser struct {
 	keyStart int
 	tagStart int
 	offset   int
+	depth    int
 	tokens   []Token
 	ends     map[int]sectionEnd
 	partials *partialCache
@@ -373,7 +376,12 @@ func (p *parser) sectionEnd() (start, end int) {
 }
 
 func (p *parser) parseChild(start, end int) (out Template, err error) {
+	if p.depth >= maxSectionDepth {
+		return out, fmt.Errorf("parse section %q: max nesting depth (%d) exceeded: %w", p.key, maxSectionDepth, ErrInvalidSyntax)
+	}
+
 	child := newParser(p.source[start:end], p.baseDir)
+	child.depth = p.depth + 1
 	child.ends = p.ends
 	child.offset = p.offset + start
 	child.partials = p.partials
@@ -431,8 +439,7 @@ func (p *parser) consumePartialClosing(b byte) {
 	}
 
 	var child *Template
-	name := filepath.Join(p.baseDir, p.key)
-	if child, p.err = p.partials.load(name, p.baseDir); p.err != nil {
+	if child, p.err = p.partials.load(p.baseDir, p.key); p.err != nil {
 		p.state = stateError
 		return
 	}

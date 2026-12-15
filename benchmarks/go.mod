@@ -1,6 +1,6 @@
 module github.com/itsmontoya/mustache/benchmarks
 
-go 1.27.3
+go 1.24
 
 require (
 	github.com/cbroglie/mustache v1.4.2
