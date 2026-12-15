@@ -21,14 +21,26 @@ func newTemplate(tree syntax.Template) (out *Template) {
 	out.tree = tree
 	out.bp = bp
 	out.cache = data.NewCache(reflect.TypeFor[Marshaler]())
+	switch len(tree.Tokens) {
+	case 0:
+		out.literal = true
+	case 1:
+		if text, ok := tree.Tokens[0].(syntax.Text); ok {
+			out.literal = true
+			out.literalBytes = tree.Source[text.Start:text.End]
+		}
+	}
+
 	return out
 }
 
 // Template holds parsed syntax and reusable rendering buffers.
 type Template struct {
-	tree  syntax.Template
-	bp    *buffer.Pool
-	cache *data.Cache
+	tree         syntax.Template
+	bp           *buffer.Pool
+	cache        *data.Cache
+	literalBytes []byte
+	literal      bool
 }
 
 func (t *Template) setBaseLen(baseLen int) {

@@ -43,12 +43,12 @@ func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache 
 		return renderProvider(t, v, buf, cache)
 	}
 
-	r := rp.Get()
-	defer rp.Put(r)
-	r.t = t
-	r.buf = buf
-	r.cache = cache
-	r.value = v
+	r := Renderer{
+		t:     t,
+		buf:   buf,
+		cache: cache,
+		value: v,
+	}
 	return r.render(nil)
 }
 

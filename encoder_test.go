@@ -576,6 +576,97 @@ func Test_Encoder_EncodeTemplates(t *testing.T) {
 	}
 }
 
+func Test_Encoder_EncodeLiteralFastPath(t *testing.T) {
+	var (
+		providerErr = errors.New("provider failed")
+		writeErr    = errors.New("write failed")
+	)
+
+	type testcase struct {
+		name      string
+		src       string
+		data      interface{}
+		limit     int
+		writeErr  error
+		want      string
+		wantErr   error
+		wantCalls int
+	}
+
+	var tests = []testcase{
+		{
+			name:      "empty template nil data",
+			src:       "",
+			limit:     -1,
+			wantCalls: 1,
+		},
+		{
+			name:      "literal template nil data",
+			src:       "literal text",
+			limit:     -1,
+			want:      "literal text",
+			wantCalls: 1,
+		},
+		{
+			name:    "literal template marshaler error",
+			src:     "literal text",
+			data:    failingMarshaler{err: providerErr},
+			limit:   -1,
+			wantErr: providerErr,
+		},
+		{
+			name:    "literal template unsupported data",
+			src:     "literal text",
+			data:    make(chan int),
+			limit:   -1,
+			wantErr: ErrUnsupportedType,
+		},
+		{
+			name:      "literal template short write",
+			src:       "literal text",
+			limit:     3,
+			want:      "lit",
+			wantErr:   io.ErrShortWrite,
+			wantCalls: 1,
+		},
+		{
+			name:      "literal template write error",
+			src:       "literal text",
+			limit:     -1,
+			writeErr:  writeErr,
+			want:      "literal text",
+			wantErr:   writeErr,
+			wantCalls: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var (
+				tmpl *Template
+				err  error
+			)
+
+			if tmpl, err = Parse([]byte(tt.src), ""); err != nil {
+				t.Fatal(err)
+			}
+
+			if !tmpl.literal {
+				t.Fatalf("tmpl.literal = false, want true for %q", tt.src)
+			}
+
+			w := outputWriter{limit: tt.limit, err: tt.writeErr}
+			if err = NewEncoder(&w).Encode(tmpl, tt.data); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Encode = %v, want %v", err, tt.wantErr)
+			}
+
+			if got := string(w.data); got != tt.want || w.calls != tt.wantCalls {
+				t.Fatalf("Encode wrote (%q, %d calls), want (%q, %d calls)", got, w.calls, tt.want, tt.wantCalls)
+			}
+		})
+	}
+}
+
 func BenchmarkEncoder(b *testing.B) {
 	var items = make([]interface{}, 100)
 	for i := range items {
