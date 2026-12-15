@@ -1,10 +1,10 @@
-# cbroglie and Go template comparison: 2026-12-14
+# cbroglie and Go template comparison: 2026-12-15
 
-Local library revision: `56bb811`. External target: `github.com/cbroglie/mustache` **v1.4.2**, commit `2d12423798e96208eaf8006c73350467da166c4f`, pinned in [go.mod](go.mod). The standard-library engines are `text/template` and `html/template` from **Go 1.27.3**. Benchmark harness revision: `2f3f34f`; its source and fixture translations are included with this report.
+Local library revision: `7ec7c4e`. External target: `github.com/cbroglie/mustache` **v1.4.2**, commit `2d12423798e96208eaf8006c73350467da166c4f`, pinned in [go.mod](go.mod). The standard-library engines are `text/template` and `html/template` from **Go 1.27.3**. Benchmark harness revision: `7ec7c4e`; its source and fixture translations are included with this report.
 
-The host is an Apple M3 running macOS 26.5.2, Go 1.27.3 darwin/arm64, default GC/memory-limit settings, and one Go CPU. Each table reports the median of five 200 ms samples. Benchmark runs were sequential, with no race or coverage instrumentation. These results replace the active hoisie comparison; historical reports and raw samples remain unchanged.
+The host is an Apple M3 running macOS 26.5.2, Go 1.27.3 darwin/arm64, default GC/memory-limit settings, and one Go CPU. Each table reports the median of five 200 ms samples. Benchmark runs were sequential, with no race or coverage instrumentation. These results include the five merged optimization PRs (#22–#26). The four-engine harness is unchanged from `2f3f34f`; all engines were remeasured. Older raw samples remain available at their original paths.
 
-See [the methodology](README.md) for native template translations, explicit text-template escaping, trusted HTML input, expected entity spellings, writer choices, and timing boundaries. Output ownership and builder growth are included in rendering. No custom local providers substitute a different workload. The comparison validates the fixtures' outputs; it does not establish equivalent feature sets, full Mustache conformance, or universal performance guarantees.
+See [the methodology](README.md) for native template translations, explicit text-template escaping, trusted HTML input, expected entity spellings, writer choices, and timing boundaries. Output ownership and builder growth are included in rendering. No custom local providers substitute a different workload. Local encoders use the default 64 KiB buffer retention policy; opt-in larger buffers are not enabled. The comparison validates the fixtures' outputs; it does not establish equivalent feature sets, full Mustache conformance, or universal performance guarantees.
 
 All time tables use **ns/op**. Memory tables use **B/op / allocs/op**. Smaller values are better; small differences do not establish statistical significance. Source-byte throughput differs with template languages, so compare operations for the same workload rather than treating their source lengths as equal.
 
@@ -14,20 +14,20 @@ Parsed templates and preconstructed data are reused. The first execution, includ
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 49.64 | 54.46 | 55.82 | 59.32 |
-| Value | 116.6 | 187.7 | 441.4 | 451.3 |
-| RepeatedValues | 807.8 | 2069 | 5760 | 6117 |
-| Escaped | 205.1 | 415.8 | 665.1 | 626 |
-| EscapeDense | 1789 | 5366 | 5569 | 5091 |
-| Unescaped | 104.9 | 142.3 | 163.8 | 404.1 |
-| Numbers | 250.4 | 467.6 | 1335 | 1421 |
-| MissingValue | 112.2 | 107.2 | 131.6 | 423.4 |
-| Section | 193.8 | 335.3 | 525 | 546.8 |
-| Inverted | 130 | 185.3 | 321.7 | 337.8 |
-| LargeTemplate | 5935 | 17964 | 49065 | 48922 |
-| List10 | 1046 | 2079 | 4182 | 4230 |
-| List100 | 9476 | 18670 | 41067 | 40786 |
-| NestedSections | 374.8 | 686.7 | 1008 | 1048 |
+| Literal | 65.15 | 53.12 | 55.42 | 60.08 |
+| Value | 107.2 | 200.3 | 448.5 | 448.5 |
+| RepeatedValues | 476.7 | 2216 | 6086 | 5972 |
+| Escaped | 164.6 | 414.8 | 670.7 | 634.1 |
+| EscapeDense | 1152 | 5550 | 5794 | 5045 |
+| Unescaped | 95.99 | 151.3 | 168.7 | 400.2 |
+| Numbers | 178 | 502 | 1401 | 1413 |
+| MissingValue | 97.14 | 111.6 | 134.8 | 421.5 |
+| Section | 171 | 355.3 | 542.8 | 545.8 |
+| Inverted | 125 | 187.6 | 330.1 | 338.7 |
+| LargeTemplate | 3239 | 17715 | 49450 | 49243 |
+| List10 | 839.8 | 2126 | 4307 | 4239 |
+| List100 | 6714 | 18529 | 40346 | 40396 |
+| NestedSections | 331.5 | 678.6 | 1039 | 1042 |
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
@@ -46,7 +46,7 @@ Parsed templates and preconstructed data are reused. The first execution, includ
 | List100 | 1536 / 1 | 17088 / 521 | 16760 / 615 | 19960 / 715 |
 | NestedSections | 16 / 1 | 424 / 23 | 472 / 21 | 536 / 23 |
 
-Raw samples: [render](results/cbroglie-stdlib-render.txt).
+Raw samples: [render](results/readme-2026-12-15-render.txt).
 
 ## Parsing
 
@@ -54,20 +54,20 @@ Each operation parses resident source. Fixture construction and validation are e
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 57.7 | 129.2 | 820.8 | 1097 |
-| Value | 165.8 | 243 | 1550 | 1530 |
-| RepeatedValues | 1259 | 1695 | 11001 | 6976 |
-| Escaped | 172.1 | 248.9 | 1530 | 1525 |
-| EscapeDense | 93.17 | 245.6 | 1349 | 1350 |
-| Unescaped | 97.43 | 264.9 | 1083 | 1351 |
-| Numbers | 319 | 436 | 2752 | 2222 |
-| MissingValue | 177.5 | 248.2 | 2099 | 1542 |
-| Section | 366.8 | 464.1 | 2132 | 2147 |
-| Inverted | 251 | 342 | 1615 | 1906 |
-| LargeTemplate | 9581 | 11977 | 90198 | 52686 |
-| List10 | 375.4 | 474.9 | 2161 | 2176 |
-| List100 | 373.8 | 480.9 | 2169 | 2174 |
-| NestedSections | 470.9 | 673.5 | 2680 | 2688 |
+| Literal | 59.8 | 132.8 | 844.3 | 1126 |
+| Value | 171.5 | 247.8 | 1554 | 1548 |
+| RepeatedValues | 1315 | 1764 | 11315 | 7159 |
+| Escaped | 171.9 | 245.2 | 1547 | 1550 |
+| EscapeDense | 97.81 | 254.4 | 1358 | 1359 |
+| Unescaped | 101.7 | 270.2 | 1089 | 1364 |
+| Numbers | 332.9 | 446 | 2814 | 2253 |
+| MissingValue | 180.8 | 247.1 | 2149 | 1573 |
+| Section | 363.7 | 473.2 | 2175 | 2206 |
+| Inverted | 243.7 | 349.1 | 1640 | 1936 |
+| LargeTemplate | 9959 | 11774 | 88964 | 52013 |
+| List10 | 373 | 469.7 | 2203 | 2191 |
+| List100 | 363.4 | 472.2 | 2180 | 2193 |
+| NestedSections | 452.1 | 659.4 | 2707 | 2714 |
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
@@ -86,7 +86,7 @@ Each operation parses resident source. Fixture construction and validation are e
 | List100 | 656 / 15 | 920 / 25 | 3568 / 45 | 4136 / 52 |
 | NestedSections | 664 / 17 | 1280 / 34 | 3832 / 52 | 4400 / 59 |
 
-Raw samples: [parse](results/cbroglie-stdlib-parse.txt).
+Raw samples: [parse](results/readme-2026-12-15-parse.txt).
 
 ## Parsing plus first rendering
 
@@ -94,39 +94,56 @@ Each operation parses a fresh template and renders an owned string, including lo
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 135.8 | 183.5 | 886.8 | 5045 |
-| Value | 457.3 | 465.3 | 2062 | 6418 |
-| RepeatedValues | 2267 | 4061 | 17663 | 22325 |
-| Escaped | 544.8 | 687 | 2289 | 6656 |
-| EscapeDense | 2108 | 5773 | 7150 | 10776 |
-| Unescaped | 365 | 425.4 | 1256 | 6078 |
-| Numbers | 883.4 | 992.1 | 4367 | 8620 |
-| MissingValue | 402.1 | 367.8 | 2281 | 6415 |
-| Section | 747.5 | 854.1 | 2783 | 7190 |
-| Inverted | 572 | 535.8 | 1995 | 6361 |
-| LargeTemplate | 15774 | 29796 | 137987 | 144844 |
-| List10 | 1818 | 2620 | 6693 | 11849 |
-| List100 | 10287 | 19623 | 44227 | 48873 |
-| NestedSections | 1189 | 1359 | 3827 | 9041 |
+| Literal | 138.7 | 186.9 | 916.6 | 5260 |
+| Value | 387.1 | 480.2 | 2105 | 6602 |
+| RepeatedValues | 1942 | 4180 | 17760 | 22633 |
+| Escaped | 448.7 | 693.6 | 2325 | 6758 |
+| EscapeDense | 1373 | 5965 | 7366 | 10982 |
+| Unescaped | 305.3 | 431.3 | 1289 | 6167 |
+| Numbers | 638.3 | 996.4 | 4418 | 8626 |
+| MissingValue | 388 | 377 | 2333 | 6533 |
+| Section | 680.8 | 857.3 | 2865 | 7301 |
+| Inverted | 570.3 | 545.4 | 2038 | 6446 |
+| LargeTemplate | 13369 | 30445 | 141697 | 145707 |
+| List10 | 1495 | 2639 | 6815 | 12046 |
+| List100 | 7498 | 19073 | 43359 | 48334 |
+| NestedSections | 1068 | 1374 | 3873 | 8895 |
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
 | Literal | 176 / 5 | 368 / 10 | 2776 / 23 | 10256 / 60 |
-| Value | 742 / 15 | 640 / 22 | 3448 / 45 | 11584 / 86 |
-| RepeatedValues | 2378 / 62 | 5568 / 164 | 13152 / 334 | 26089 / 415 |
-| Escaped | 806 / 15 | 1080 / 29 | 3808 / 52 | 11856 / 89 |
-| EscapeDense | 2647 / 11 | 10360 / 32 | 10792 / 50 | 17176 / 83 |
-| Unescaped | 614 / 11 | 624 / 18 | 3024 / 30 | 11336 / 78 |
-| Numbers | 1243 / 24 | 1128 / 40 | 4632 / 83 | 12928 / 128 |
+| Value | 604 / 13 | 640 / 22 | 3448 / 45 | 11584 / 86 |
+| RepeatedValues | 2240 / 60 | 5568 / 164 | 13152 / 334 | 26089 / 415 |
+| Escaped | 668 / 13 | 1080 / 29 | 3808 / 52 | 11856 / 89 |
+| EscapeDense | 2508 / 9 | 10360 / 32 | 10792 / 50 | 17176 / 83 |
+| Unescaped | 476 / 9 | 624 / 18 | 3024 / 30 | 11336 / 78 |
+| Numbers | 800 / 18 | 1128 / 40 | 4632 / 83 | 12928 / 128 |
 | MissingValue | 608 / 13 | 608 / 19 | 3696 / 49 | 11568 / 85 |
-| Section | 1098 / 21 | 1136 / 38 | 3864 / 57 | 12000 / 98 |
+| Section | 960 / 19 | 1136 / 38 | 3864 / 57 | 12000 / 98 |
 | Inverted | 946 / 16 | 848 / 26 | 3312 / 40 | 10792 / 77 |
-| LargeTemplate | 18604 / 402 | 42658 / 1179 | 96268 / 2472 | 151639 / 2789 |
-| List10 | 1547 / 25 | 2696 / 89 | 5384 / 116 | 15328 / 178 |
-| List100 | 2923 / 25 | 18008 / 546 | 20328 / 660 | 33153 / 812 |
-| NestedSections | 1411 / 27 | 1704 / 57 | 4304 / 73 | 13992 / 127 |
+| LargeTemplate | 18465 / 400 | 42658 / 1179 | 96268 / 2472 | 151639 / 2789 |
+| List10 | 1390 / 23 | 2696 / 89 | 5384 / 116 | 15328 / 178 |
+| List100 | 2767 / 23 | 18008 / 546 | 20328 / 660 | 33153 / 812 |
+| NestedSections | 1254 / 25 | 1704 / 57 | 4304 / 73 | 13992 / 127 |
 
-Raw samples: [parse-render](results/cbroglie-stdlib-parse-render.txt).
+Raw samples: [parse-render](results/readme-2026-12-15-parse-render.txt).
+
+## Local reflection and provider rendering
+
+These root fixtures reuse a parsed template and encoder writing to `io.Discard`, excluding ownership of an output string. Single-item fixtures render `{{Name}}/{{Count}}`; list fixtures render one name per item. Array renders three scalar values. The cold fixture includes parsing and its first metadata construction/render on every iteration.
+
+| Workload | `ns/op` | `B/op` | `allocs/op` |
+| --- | ---: | ---: | ---: |
+| Provider (`InterfaceMap`) | 66.88 | 0 | 0 |
+| Struct | 117.8 | 0 | 0 |
+| StructPointer | 121.8 | 0 | 0 |
+| RawMap (`map[string]any`) | 93.42 | 0 | 0 |
+| Array | 188.9 | 0 | 0 |
+| ProviderList100 | 2977 | 0 | 0 |
+| TypedList100 | 4261 | 0 | 0 |
+| Cold parse + first render | 1085 | 2123 | 31 |
+
+Raw samples: [reflection/provider](results/readme-2026-12-15-reflection.txt). The default buffer retention policy is used for all these fixtures.
 
 ## Reproduction
 
@@ -142,8 +159,8 @@ GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkParse$' -benchmem -benchtime=20
 GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkParseRender$' -benchmem -benchtime=200ms -count=5 -cpu=1 .
 ```
 
-The root README also records fresh [local reflection samples](results/cbroglie-stdlib-reflection.txt), measured with `GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -benchtime=200ms -count=5 -cpu=1 .` from the repository root. Those io.Discard fixtures have different ownership costs and are not part of the four-engine table.
+The root README also records fresh [local reflection samples](results/readme-2026-12-15-reflection.txt), measured with `GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -benchtime=200ms -count=5 -cpu=1 .` from the repository root. Those io.Discard fixtures have different ownership costs and are not part of the four-engine table.
 
 ## Validation
 
-Normal tests and fresh race tests passed for the benchmark fixtures; all 168 parse/render/combined engine cases passed the one-iteration smoke check. Both modules passed go vet, and the root suite passed fresh normal tests and its CI-style combined race/coverage run at 100.0% (700/700 statements). The root module still has no external module dependencies. Formatting, diff whitespace, fixture output checks, raw sample counts, and changed documentation links were verified.
+Normal tests and fresh race tests passed for the benchmark fixtures; all 168 parse/render/combined engine cases passed the one-iteration smoke check. The root `make lint` target and both modules’ go vet checks passed, and the root suite passed fresh normal tests and its CI-style combined race/coverage run at 100.0% (731/731 statements). The root module still has no external module dependencies. Formatting, diff whitespace, fixture output checks, raw sample counts, and changed documentation links were verified.
