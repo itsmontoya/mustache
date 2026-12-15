@@ -99,6 +99,8 @@ func Test_Encoder_EncodeReflected(t *testing.T) {
 		}{"Go", "hidden", "hidden"}, want: "Go///"},
 		{name: "nil embedded", src: "a{{Name}}b", data: struct{ *Person }{}, want: "ab"},
 		{name: "named string", src: "{{.}}", data: text("<&"), want: "&#60;&#38;"},
+		{name: "unescaped dot", src: "{{{.}}}", data: "<b>Go</b>", want: "<b>Go</b>"},
+		{name: "unescaped dot in slice", src: "{{#items}}{{{.}}}{{/items}}", data: map[string][]string{"items": {"<b>Go</b>", "<i>!</i>"}}, want: "<b>Go</b><i>!</i>"},
 		{name: "named integer", src: "{{.}}", data: number(-42), want: "-42"},
 		{name: "uintptr", src: "{{.}}", data: uintptr(42), want: "42"},
 		{name: "complex", src: "{{.}}", data: complex(1, -2), want: "(1-2i)"},

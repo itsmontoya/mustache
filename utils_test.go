@@ -248,7 +248,7 @@ func benchmarkEscaping[T ~string | ~[]byte](b *testing.B, in T, want string) {
 	}
 }
 
-func Test_escapeTable(t *testing.T) {
+func Test_escapedByte(t *testing.T) {
 	for i := 0; i < 256; i++ {
 		b := byte(i)
 		var want string

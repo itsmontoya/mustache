@@ -246,7 +246,7 @@ func (p *parser) consumeValueClosing(b byte, escape bool) {
 func (p *parser) consumeUnescapedValueStart(b byte) {
 	switch {
 	case isWhiteSpace(b):
-	case isChar(b):
+	case isChar(b), b == charPeriod:
 		p.keyStart = p.index
 		p.state = stateUnescapedValueOpen
 	default:

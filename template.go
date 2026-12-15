@@ -9,10 +9,7 @@ import (
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
-const (
-	defaultBufferSize   = 32
-	bufferGrowthPercent = 130
-)
+const defaultBufferSize = 32
 
 var bp = buffer.NewPool(defaultBufferSize)
 
@@ -41,20 +38,6 @@ type Template struct {
 	cache        *data.Cache
 	literalBytes []byte
 	literal      bool
-}
-
-func (t *Template) setBaseLen(baseLen int) {
-	if baseLen == -1 {
-		baseLen = len(t.tree.Source)
-	}
-
-	size := baseLen * bufferGrowthPercent / 100
-	switch {
-	case size < defaultBufferSize:
-		t.bp = bp
-	default:
-		t.bp = buffer.NewPool(size)
-	}
 }
 
 func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (err error) {

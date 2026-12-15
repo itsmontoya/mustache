@@ -8,15 +8,6 @@ import (
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
 
-func newRenderer(t *Template, a Marshaler) (out *Renderer) {
-	out = new(Renderer)
-	out.t = &t.tree
-	out.a = a
-	out.cache = t.cache
-	out.buf = t.bp.Get()
-	return out
-}
-
 // Renderer resolves template keys through a Marshaler provider or cached reflection.
 type Renderer struct {
 	t     *syntax.Template
