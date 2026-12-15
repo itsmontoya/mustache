@@ -131,6 +131,35 @@ func TestParseInvalidSyntaxSentinel(t *testing.T) {
 	}
 }
 
+func TestParseMaxSectionDepth(t *testing.T) {
+	var tests = []struct {
+		name  string
+		depth int
+		valid bool
+	}{
+		{name: "at limit", depth: 1024, valid: true},
+		{name: "over limit", depth: 1025},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := strings.Repeat("{{#x}}", tt.depth) + "body" + strings.Repeat("{{/x}}", tt.depth)
+			tmpl, err := Parse([]byte(source), "")
+			if tt.valid {
+				if err != nil || tmpl == nil {
+					t.Fatalf("Parse depth %d = (%v, %v), want non-nil template and nil error", tt.depth, tmpl, err)
+				}
+
+				return
+			}
+
+			if !errors.Is(err, ErrInvalidSyntax) || tmpl != nil {
+				t.Errorf("Parse depth %d = (%v, %v), want (nil, ErrInvalidSyntax)", tt.depth, tmpl, err)
+			}
+		})
+	}
+}
+
 func TestParsePartialIOErrors(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "directory"), 0o700); err != nil {
