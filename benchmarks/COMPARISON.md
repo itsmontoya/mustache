@@ -1,8 +1,8 @@
 # cbroglie and Go template comparison: 2026-12-15
 
-Local library revision: `7ec7c4e`. External target: `github.com/cbroglie/mustache` **v1.4.2**, commit `2d12423798e96208eaf8006c73350467da166c4f`, pinned in [go.mod](go.mod). The standard-library engines are `text/template` and `html/template` from **Go 1.27.3**. Benchmark harness revision: `7ec7c4e`; its source and fixture translations are included with this report.
+Local library revision: `e5b34b3`. External target: `github.com/cbroglie/mustache` **v1.4.2**, commit `2d12423798e96208eaf8006c73350467da166c4f`, pinned in [go.mod](go.mod). The standard-library engines are `text/template` and `html/template` from **Go 1.27.3**. Benchmark harness revision: `e5b34b3`; its source and fixture translations are included with this report.
 
-The host is an Apple M3 running macOS 26.5.2, Go 1.27.3 darwin/arm64, default GC/memory-limit settings, and one Go CPU. Each table reports the median of five 200 ms samples. Benchmark runs were sequential, with no race or coverage instrumentation. These results include the five merged optimization PRs (#22–#26). The four-engine harness is unchanged from `2f3f34f`; all engines were remeasured. Older raw samples remain available at their original paths.
+The host is an Apple M3 running macOS 26.5.2, Go 1.27.3 darwin/arm64, default GC/memory-limit settings, and one Go CPU. Each table reports the median of five 200 ms samples. Benchmark runs were sequential, with no race or coverage instrumentation. These results include the merged optimization PRs (#22–#26, #28). The four-engine harness is unchanged from `2f3f34f`; all engines were remeasured. Older raw samples remain available at their original paths.
 
 See [the methodology](README.md) for native template translations, explicit text-template escaping, trusted HTML input, expected entity spellings, writer choices, and timing boundaries. Output ownership and builder growth are included in rendering. No custom local providers substitute a different workload. Local encoders use the default 64 KiB buffer retention policy; opt-in larger buffers are not enabled. The comparison validates the fixtures' outputs; it does not establish equivalent feature sets, full Mustache conformance, or universal performance guarantees.
 
@@ -14,20 +14,20 @@ Parsed templates and preconstructed data are reused. The first execution, includ
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 51.3 | 54.06 | 55.16 | 61.6 |
-| Value | 94.99 | 192.7 | 467.5 | 450.2 |
-| RepeatedValues | 467.7 | 2105 | 5713 | 5959 |
-| Escaped | 153.9 | 412.7 | 673.9 | 627.3 |
-| EscapeDense | 1171 | 5404 | 5577 | 5068 |
-| Unescaped | 76.67 | 140.2 | 163.7 | 405.7 |
-| Numbers | 168.4 | 507.3 | 1372 | 1435 |
-| MissingValue | 80.66 | 108.6 | 132.4 | 420.9 |
-| Section | 161.5 | 348.9 | 524.1 | 544.4 |
-| Inverted | 126.2 | 186.6 | 324 | 344.6 |
-| LargeTemplate | 3263 | 18182 | 49101 | 49534 |
-| List10 | 780.4 | 2120 | 4364 | 5417 |
-| List100 | 7622 | 23637 | 43714 | 42619 |
-| NestedSections | 347.2 | 722.7 | 1003 | 1047 |
+| Literal | 19.18 | 52.7 | 54.81 | 59.37 |
+| Value | 80.55 | 189.7 | 440.2 | 452.3 |
+| RepeatedValues | 453.8 | 2178 | 5799 | 5968 |
+| Escaped | 136.9 | 414 | 664.8 | 625.6 |
+| EscapeDense | 1129 | 5341 | 5573 | 5120 |
+| Unescaped | 66.83 | 140.9 | 164.3 | 403.5 |
+| Numbers | 154.3 | 471 | 1328 | 1419 |
+| MissingValue | 69.15 | 108.7 | 130.4 | 424.6 |
+| Section | 126.7 | 345.7 | 533.9 | 547.5 |
+| Inverted | 101.7 | 187.7 | 323.2 | 336.2 |
+| LargeTemplate | 3247 | 18103 | 48973 | 49039 |
+| List10 | 743.8 | 2086 | 4267 | 4275 |
+| List100 | 6527 | 18503 | 40376 | 39989 |
+| NestedSections | 283.5 | 685 | 991.4 | 1046 |
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
@@ -46,7 +46,7 @@ Parsed templates and preconstructed data are reused. The first execution, includ
 | List100 | 1536 / 1 | 17088 / 521 | 16760 / 615 | 19960 / 715 |
 | NestedSections | 16 / 1 | 424 / 23 | 472 / 21 | 536 / 23 |
 
-Raw samples: [render](results/readme-2026-12-15-render.txt).
+Raw samples: [render](results/readme-2026-12-15-pr28-render.txt).
 
 ## Parsing
 
@@ -54,39 +54,39 @@ Each operation parses resident source. Fixture construction and validation are e
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 58.19 | 138.2 | 845.3 | 1106 |
-| Value | 168.1 | 243.3 | 1529 | 1541 |
-| RepeatedValues | 1314 | 1694 | 10995 | 6984 |
-| Escaped | 173.2 | 251.8 | 1533 | 1516 |
-| EscapeDense | 94.53 | 248.1 | 1337 | 1675 |
-| Unescaped | 113.2 | 290 | 1150 | 1462 |
-| Numbers | 344.9 | 436.5 | 2760 | 2204 |
-| MissingValue | 179.6 | 249.1 | 2104 | 1545 |
-| Section | 362.2 | 460.9 | 2133 | 2154 |
-| Inverted | 243.2 | 343.5 | 1606 | 1887 |
-| LargeTemplate | 9890 | 11990 | 91347 | 52283 |
-| List10 | 366.5 | 471.1 | 2179 | 2194 |
-| List100 | 368.7 | 479.8 | 2187 | 2192 |
-| NestedSections | 456.7 | 668.9 | 2717 | 2726 |
+| Literal | 66.88 | 130.4 | 837.2 | 1107 |
+| Value | 188 | 244.3 | 1521 | 1526 |
+| RepeatedValues | 1182 | 1742 | 11084 | 7152 |
+| Escaped | 194.5 | 250.5 | 1529 | 1530 |
+| EscapeDense | 98.15 | 248.3 | 1351 | 1351 |
+| Unescaped | 102.3 | 266.4 | 1062 | 1351 |
+| Numbers | 350.1 | 443.3 | 2782 | 2233 |
+| MissingValue | 202.9 | 252.1 | 2099 | 1552 |
+| Section | 374.9 | 470.9 | 2151 | 2153 |
+| Inverted | 241.8 | 352.6 | 1606 | 1895 |
+| LargeTemplate | 9245 | 11913 | 90227 | 52699 |
+| List10 | 382.9 | 476.5 | 2173 | 2184 |
+| List100 | 381.7 | 477.9 | 2186 | 2183 |
+| NestedSections | 440.3 | 675.8 | 2722 | 2723 |
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 160 / 4 | 312 / 7 | 2632 / 20 | 3328 / 31 |
-| Value | 300 / 9 | 528 / 14 | 3184 / 35 | 3752 / 42 |
-| RepeatedValues | 1840 / 56 | 4512 / 93 | 10984 / 231 | 9632 / 178 |
-| Escaped | 300 / 9 | 528 / 14 | 3184 / 35 | 3752 / 42 |
-| EscapeDense | 172 / 5 | 536 / 13 | 2976 / 29 | 3544 / 36 |
-| Unescaped | 172 / 5 | 536 / 13 | 2848 / 25 | 3544 / 36 |
-| Numbers | 496 / 14 | 920 / 24 | 4128 / 58 | 4440 / 57 |
-| MissingValue | 304 / 9 | 528 / 14 | 3528 / 44 | 3752 / 42 |
-| Section | 656 / 15 | 920 / 25 | 3568 / 45 | 4136 / 52 |
-| Inverted | 509 / 10 | 696 / 18 | 3088 / 32 | 3784 / 43 |
-| LargeTemplate | 15104 / 396 | 28040 / 655 | 73368 / 1692 | 57680 / 1191 |
-| List10 | 656 / 15 | 920 / 25 | 3568 / 45 | 4136 / 52 |
-| List100 | 656 / 15 | 920 / 25 | 3568 / 45 | 4136 / 52 |
-| NestedSections | 664 / 17 | 1280 / 34 | 3832 / 52 | 4400 / 59 |
+| Literal | 208 / 3 | 312 / 7 | 2632 / 20 | 3328 / 31 |
+| Value | 500 / 6 | 528 / 14 | 3184 / 35 | 3752 / 42 |
+| RepeatedValues | 3632 / 24 | 4512 / 93 | 10984 / 231 | 9632 / 178 |
+| Escaped | 500 / 6 | 528 / 14 | 3184 / 35 | 3752 / 42 |
+| EscapeDense | 212 / 4 | 536 / 13 | 2976 / 29 | 3544 / 36 |
+| Unescaped | 212 / 4 | 536 / 13 | 2848 / 25 | 3544 / 36 |
+| Numbers | 904 / 9 | 920 / 24 | 4128 / 58 | 4440 / 57 |
+| MissingValue | 504 / 6 | 528 / 14 | 3528 / 44 | 3752 / 42 |
+| Section | 864 / 11 | 920 / 25 | 3568 / 45 | 4136 / 52 |
+| Inverted | 565 / 8 | 696 / 18 | 3088 / 32 | 3784 / 43 |
+| LargeTemplate | 32752 / 139 | 28040 / 655 | 73368 / 1692 | 57680 / 1191 |
+| List10 | 864 / 11 | 920 / 25 | 3568 / 45 | 4136 / 52 |
+| List100 | 864 / 11 | 920 / 25 | 3568 / 45 | 4136 / 52 |
+| NestedSections | 768 / 13 | 1280 / 34 | 3832 / 52 | 4400 / 59 |
 
-Raw samples: [parse](results/readme-2026-12-15-parse.txt).
+Raw samples: [parse](results/readme-2026-12-15-pr28-parse.txt).
 
 ## Parsing plus first rendering
 
@@ -94,39 +94,39 @@ Each operation parses a fresh template and renders an owned string, including lo
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 139.1 | 183.1 | 891.3 | 5143 |
-| Value | 380.2 | 467.1 | 2045 | 6802 |
-| RepeatedValues | 1949 | 4182 | 17519 | 22011 |
-| Escaped | 433.5 | 679.6 | 2280 | 6584 |
-| EscapeDense | 1362 | 5759 | 7132 | 10663 |
-| Unescaped | 294.4 | 417.2 | 1258 | 5988 |
-| Numbers | 623.4 | 963 | 4318 | 8436 |
-| MissingValue | 376.1 | 365.8 | 2275 | 6317 |
-| Section | 662.5 | 834.4 | 2767 | 7199 |
-| Inverted | 557.2 | 631.6 | 1985 | 6381 |
-| LargeTemplate | 13321 | 30001 | 136979 | 145051 |
-| List10 | 1960 | 3491 | 7214 | 13075 |
-| List100 | 7951 | 20548 | 48043 | 52262 |
-| NestedSections | 1168 | 1448 | 4073 | 13329 |
+| Literal | 89.63 | 182.3 | 901.5 | 5100 |
+| Value | 370.8 | 463.1 | 2068 | 6412 |
+| RepeatedValues | 1768 | 4085 | 17689 | 22339 |
+| Escaped | 426.9 | 681.8 | 2277 | 6659 |
+| EscapeDense | 1336 | 5764 | 7169 | 10717 |
+| Unescaped | 267.8 | 419.1 | 1258 | 6066 |
+| Numbers | 616.5 | 980.4 | 4372 | 8482 |
+| MissingValue | 368.6 | 371.2 | 2288 | 6407 |
+| Section | 611.6 | 843.5 | 2785 | 7195 |
+| Inverted | 477.9 | 532.5 | 1987 | 6377 |
+| LargeTemplate | 12540 | 29861 | 139007 | 144712 |
+| List10 | 1408 | 2613 | 6708 | 11911 |
+| List100 | 7362 | 19423 | 43910 | 48597 |
+| NestedSections | 958.7 | 1356 | 3832 | 8873 |
 
 | Workload | Local | cbroglie | text/template + html | html/template |
 | --- | ---: | ---: | ---: | ---: |
-| Literal | 176 / 5 | 368 / 10 | 2776 / 23 | 10256 / 60 |
-| Value | 604 / 13 | 640 / 22 | 3448 / 45 | 11584 / 86 |
-| RepeatedValues | 2240 / 60 | 5568 / 164 | 13152 / 334 | 26089 / 415 |
-| Escaped | 668 / 13 | 1080 / 29 | 3808 / 52 | 11856 / 89 |
-| EscapeDense | 2508 / 9 | 10360 / 32 | 10792 / 50 | 17176 / 83 |
-| Unescaped | 476 / 9 | 624 / 18 | 3024 / 30 | 11336 / 78 |
-| Numbers | 800 / 18 | 1128 / 40 | 4632 / 83 | 12928 / 128 |
-| MissingValue | 608 / 13 | 608 / 19 | 3696 / 49 | 11568 / 85 |
-| Section | 960 / 19 | 1136 / 38 | 3864 / 57 | 12000 / 98 |
-| Inverted | 946 / 16 | 848 / 26 | 3312 / 40 | 10792 / 77 |
-| LargeTemplate | 18465 / 400 | 42658 / 1179 | 96268 / 2472 | 151639 / 2789 |
-| List10 | 1390 / 23 | 2696 / 89 | 5384 / 116 | 15328 / 178 |
-| List100 | 2767 / 23 | 18008 / 546 | 20328 / 660 | 33153 / 812 |
-| NestedSections | 1254 / 25 | 1704 / 57 | 4304 / 73 | 13992 / 127 |
+| Literal | 224 / 4 | 368 / 10 | 2776 / 23 | 10256 / 60 |
+| Value | 804 / 10 | 640 / 22 | 3448 / 45 | 11584 / 86 |
+| RepeatedValues | 4032 / 28 | 5568 / 164 | 13152 / 334 | 26089 / 415 |
+| Escaped | 868 / 10 | 1080 / 29 | 3808 / 52 | 11856 / 89 |
+| EscapeDense | 2548 / 8 | 10360 / 32 | 10792 / 50 | 17176 / 83 |
+| Unescaped | 516 / 8 | 624 / 18 | 3024 / 30 | 11336 / 78 |
+| Numbers | 1208 / 13 | 1128 / 40 | 4632 / 83 | 12928 / 128 |
+| MissingValue | 808 / 10 | 608 / 19 | 3696 / 49 | 11568 / 85 |
+| Section | 1168 / 15 | 1136 / 38 | 3864 / 57 | 12000 / 98 |
+| Inverted | 1002 / 14 | 848 / 26 | 3312 / 40 | 10792 / 77 |
+| LargeTemplate | 36113 / 143 | 42658 / 1179 | 96268 / 2472 | 151639 / 2789 |
+| List10 | 1598 / 19 | 2696 / 89 | 5384 / 116 | 15328 / 178 |
+| List100 | 2974 / 19 | 18008 / 546 | 20328 / 660 | 33153 / 812 |
+| NestedSections | 1358 / 21 | 1704 / 57 | 4304 / 73 | 13992 / 127 |
 
-Raw samples: [parse-render](results/readme-2026-12-15-parse-render.txt).
+Raw samples: [parse-render](results/readme-2026-12-15-pr28-parse-render.txt).
 
 ## Local reflection and provider rendering
 
@@ -134,16 +134,16 @@ These root fixtures reuse a parsed template and encoder writing to `io.Discard`,
 
 | Workload | `ns/op` | `B/op` | `allocs/op` |
 | --- | ---: | ---: | ---: |
-| Provider (`InterfaceMap`) | 76.32 | 0 | 0 |
-| Struct | 191.7 | 0 | 0 |
-| StructPointer | 131.9 | 0 | 0 |
-| RawMap (`map[string]any`) | 102.7 | 0 | 0 |
-| Array | 200.4 | 0 | 0 |
-| ProviderList100 | 3257 | 0 | 0 |
-| TypedList100 | 4708 | 0 | 0 |
-| Cold parse + first render | 1190 | 2123 | 31 |
+| Provider (`InterfaceMap`) | 68.27 | 0 | 0 |
+| Struct | 109.7 | 0 | 0 |
+| StructPointer | 114.1 | 0 | 0 |
+| RawMap (`map[string]any`) | 86.98 | 0 | 0 |
+| Array | 174.2 | 0 | 0 |
+| ProviderList100 | 3073 | 0 | 0 |
+| TypedList100 | 4173 | 0 | 0 |
+| Cold parse + first render | 1042 | 2315 | 28 |
 
-Raw samples: [reflection/provider](results/readme-2026-12-15-reflection.txt). The default buffer retention policy is used for all these fixtures.
+Raw samples: [reflection/provider](results/readme-2026-12-15-pr28-reflection.txt). The default buffer retention policy is used for all these fixtures.
 
 ## Literal startup-setting investigation
 
@@ -189,8 +189,8 @@ GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkParse$' -benchmem -benchtime=20
 GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkParseRender$' -benchmem -benchtime=200ms -count=5 -cpu=1 .
 ```
 
-The root README also records fresh [local reflection samples](results/readme-2026-12-15-reflection.txt), measured with `GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -benchtime=200ms -count=5 -cpu=1 .` from the repository root. Those io.Discard fixtures have different ownership costs and are not part of the four-engine table.
+The root README also records fresh [local reflection samples](results/readme-2026-12-15-pr28-reflection.txt), measured with `GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEncoderReflection' -benchmem -benchtime=200ms -count=5 -cpu=1 .` from the repository root. Those io.Discard fixtures have different ownership costs and are not part of the four-engine table.
 
 ## Validation
 
-Normal tests and fresh race tests passed for the benchmark fixtures; all 168 parse/render/combined engine cases passed the one-iteration smoke check. The root `make lint` target and both modules’ go vet checks passed, and the root suite passed fresh normal tests and its CI-style combined race/coverage run at 100.0% (731/731 statements). The root module still has no external module dependencies. Formatting, diff whitespace, fixture output checks, raw sample counts, and changed documentation links were verified.
+Normal tests and fresh race tests passed for the benchmark fixtures; all 168 parse/render/combined engine cases passed the one-iteration smoke check. The root `make lint` target and both modules’ go vet checks passed, and the root suite passed fresh normal tests and its CI-style combined race/coverage run at 100.0% of statements. The root module still has no external module dependencies. Formatting, diff whitespace, fixture output checks, raw sample counts, and changed documentation links were verified.

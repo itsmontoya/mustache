@@ -29,7 +29,7 @@ The local implementation emits numeric entities for `<`, `>`, and `&`; cbroglie 
 
 These benchmarks measure successful, single-threaded in-memory operations. They do not establish Mustache specification conformance or measure file I/O, failure paths, process startup, or concurrent scalability. The results are measurements on one host, not universal performance guarantees.
 
-The [current comparison report](COMPARISON.md), refreshed on 2026-12-15 at merged revision `7ec7c4e`, records the environment, medians, and raw results for all three phases plus local reflection/provider costs. The [root README](../README.md#benchmarks) summarizes rendering and allocation measurements.
+The [current comparison report](COMPARISON.md), refreshed on 2026-12-15 at merged revision `e5b34b3`, records the environment, medians, and raw results for all three phases plus local reflection/provider costs. The [root README](../README.md#benchmarks) summarizes rendering and allocation measurements.
 
 The historical reports below compare earlier revisions with hoisie/mustache. Their harnesses, dependencies, and raw samples remain unchanged; they are separate from the current cbroglie/standard-library comparison.
 
