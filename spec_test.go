@@ -22,16 +22,6 @@ type specCase struct {
 }
 
 var specSkipReasons = map[string]string{
-	// TODO(milestone 1.3): dotted names must not resolve exact dotted map keys.
-	"interpolation.json/Dotted Names are never single keys": "TODO(milestone 1.3): dotted names must not resolve exact dotted map keys",
-	"interpolation.json/Dotted Names - No Masking":          "TODO(milestone 1.3): dotted names must not be masked by exact dotted map keys",
-
-	// TODO(milestone 1.3): parent-context lookup stack for sections.
-	"sections.json/Parent contexts":        "TODO(milestone 1.3): parent-context lookup stack",
-	"sections.json/Variable test":          "TODO(milestone 1.3): parent-context lookup stack",
-	"sections.json/List Contexts":          "TODO(milestone 1.3): parent-context lookup stack",
-	"sections.json/Deeply Nested Contexts": "TODO(milestone 1.3): parent-context lookup stack",
-
 	// TODO(milestone 1.4): missing partials, recursive partials, and standalone partial indentation.
 	"partials.json/Failed Lookup":                    "TODO(milestone 1.4): missing partials render empty string",
 	"partials.json/Recursion":                        "TODO(milestone 1.4): recursive partials",

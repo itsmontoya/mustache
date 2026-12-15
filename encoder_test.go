@@ -118,7 +118,8 @@ func Test_Encoder_EncodeReflected(t *testing.T) {
 		{name: "Go section names", src: "{{#item_2}}{{.}}{{/item_2}}", data: map[string][]uint16{"item_2": {42}}, want: "42"},
 		{name: "dotted section names", src: "{{#person.Items}}{{.}}{{/person.Items}}", data: map[string]interface{}{"person": struct{ Items []int }{[]int{42}}}, want: "42"},
 		{name: "interface map keys", src: "{{name}}", data: map[interface{}]text{"name": "Go"}, want: "Go"},
-		{name: "exact dotted key", src: "{{person.Name}}", data: map[string]interface{}{"person.Name": "exact", "person": person}, want: "exact"},
+		{name: "dotted key never single", src: "{{person.Name}}", data: map[string]interface{}{"person.Name": "exact"}, want: ""},
+		{name: "dotted key no masking", src: "{{person.Name}}", data: map[string]interface{}{"person.Name": "exact", "person": person}, want: "Go"},
 		{name: "nested map", src: "{{person.Name}}", data: map[string]Person{"person": person}, want: "Go"},
 		{name: "pointer scalar", src: "{{value}}", data: map[string]*Person{"value": nil}},
 		{name: "nil pointer", src: "a{{.}}{{^.}}empty{{/.}}b", data: (*Person)(nil), want: "aemptyb"},
@@ -183,6 +184,173 @@ func Test_Encoder_EncodeMixedContexts(t *testing.T) {
 	if err := test([]byte("{{#.}}[{{Name}}]{{/.}}"), items, "[adapter][field][custom][pointer][map][]"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func Test_Encoder_EncodeParentContext(t *testing.T) {
+	type childStruct struct {
+		Child string
+	}
+	type deepNode struct {
+		Val  string
+		Next *deepNode
+	}
+
+	var root deepNode
+	cur := &root
+	for i := 0; i < 12; i++ {
+		cur.Val = strconv.Itoa(i)
+		cur.Next = &deepNode{}
+		cur = cur.Next
+	}
+	cur.Val = "leaf"
+
+	var deepSrc strings.Builder
+	for i := 0; i < 12; i++ {
+		deepSrc.WriteString("{{#Next}}")
+	}
+	deepSrc.WriteString("{{Val}}")
+	for i := 0; i < 12; i++ {
+		deepSrc.WriteString("{{/Next}}")
+	}
+
+	var tests = []struct {
+		name string
+		src  string
+		data interface{}
+		want string
+	}{
+		{
+			name: "map nil masks parent",
+			src:  "{{#child}}[{{a}}][{{b}}]{{/child}}",
+			data: map[string]interface{}{"a": "parent", "b": "parent", "child": map[string]interface{}{"a": nil}},
+			want: "[][parent]",
+		},
+		{
+			name: "string map empty masks parent",
+			src:  "{{#child}}[{{a}}][{{b}}]{{/child}}",
+			data: map[string]interface{}{"a": "parent", "b": "parent", "child": map[string]string{"a": ""}},
+			want: "[][parent]",
+		},
+		{
+			name: "bytes map empty masks parent",
+			src:  "{{#child}}[{{a}}][{{b}}]{{/child}}",
+			data: map[string]interface{}{"a": "parent", "b": "parent", "child": map[string][]byte{"a": nil}},
+			want: "[][parent]",
+		},
+		{
+			name: "provider child inside struct",
+			src:  "{{#Child}}[{{Parent}}][{{Local}}][{{.}}]{{/Child}}",
+			data: struct {
+				Parent string
+				Child  StringMap
+			}{Parent: "root", Child: StringMap{"Local": "yes"}},
+			want: "[root][yes][]",
+		},
+		{
+			name: "provider child dotted does not walk up when first found",
+			src:  "{{#Child}}[{{a.b}}][{{Parent}}]{{/Child}}",
+			data: map[string]interface{}{
+				"Parent": "root",
+				"a":      map[string]string{"b": "wrong"},
+				"Child":  StringMap{"a": "scalar"},
+			},
+			want: "[][root]",
+		},
+		{
+			name: "interface map nil masks parent",
+			src:  "{{#Child}}[{{a}}][{{b}}]{{/Child}}",
+			data: InterfaceMap{"a": "parent", "b": "parent", "Child": InterfaceMap{"a": nil}},
+			want: "[][parent]",
+		},
+		{
+			name: "interface map nested dotted path",
+			src:  "{{#sec}}{{p.Name}}{{/sec}}",
+			data: map[string]interface{}{
+				"sec": struct{}{},
+				"p":   InterfaceMap{"Name": "Go"},
+			},
+			want: "Go",
+		},
+		{
+			name: "custom provider parent",
+			src:  "{{#sec}}[{{Name}}][{{Child}}]{{/sec}}",
+			data: map[string]interface{}{
+				"Name": "mapName",
+				"sec":  childStruct{Child: "leaf"},
+			},
+			want: "[mapName][leaf]",
+		},
+
+		{
+			name: "list bool section accesses ancestor",
+			src:  "{{#items}}{{#show}}[{{root}}]{{/show}}{{^missing}}!{{/missing}}{{/items}}",
+			data: map[string]interface{}{
+				"root":  "ok",
+				"items": []map[string]interface{}{{"show": true}},
+			},
+			want: "[ok]!",
+		},
+		{
+			name: "list value provider dot stays local",
+			src:  "{{#items}}[{{.}}][{{root}}]{{/items}}",
+			data: map[string]interface{}{
+				"root":  "ok",
+				"items": []Marshaler{Value{42}},
+			},
+			want: "[42][ok]",
+		},
+		{
+			name: "deep nesting beyond inline stack",
+			src:  deepSrc.String(),
+			data: &root,
+			want: "leaf",
+		},
+		{
+			name: "deep nesting fallback to root",
+			src:  strings.Repeat("{{#Next}}", 12) + "{{RootOnly}}:{{Val}}" + strings.Repeat("{{/Next}}", 12),
+			data: struct {
+				RootOnly string
+				Next     *deepNode
+			}{RootOnly: "top", Next: root.Next},
+			want: "top:leaf",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := test([]byte(tt.src), tt.data, tt.want); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+
+	// Custom Marshaler as parent of a reflected section and a list section.
+	customParent := parentMarshaler{
+		values: map[string]interface{}{
+			"Name":  "custom-parent",
+			"Child": childStruct{Child: "leaf"},
+			"Items": []childStruct{{Child: "one"}, {Child: "two"}},
+		},
+	}
+	if err := test([]byte("{{#Child}}[{{Name}}][{{Child}}]{{/Child}}"), customParent, "[custom-parent][leaf]"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := test([]byte("{{#Items}}[{{Name}}:{{Child}}]{{/Items}}"), customParent, "[custom-parent:one][custom-parent:two]"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type parentMarshaler struct {
+	values map[string]interface{}
+}
+
+func (p parentMarshaler) MarshalMustache(r *Renderer) (err error) {
+	return r.ForEach(p.get)
+}
+
+func (p parentMarshaler) get(key string) (out interface{}) {
+	return p.values[key]
 }
 
 func Test_Encoder_EncodeCyclicSections(t *testing.T) {
@@ -887,9 +1055,9 @@ func Test_Encoder_EncodeScalarMaps(t *testing.T) {
 		{name: "scalar fallback", data: map[string]interface{}{"v": complex(1, -2)}, source: "{{v}}", want: "(1-2i)"},
 		{name: "pointer scalar", data: map[string]interface{}{"v": new(int)}, source: "{{v}}", want: "0"},
 		{name: "named map", data: named{"v": "Go"}, source: "{{v}}", want: "Go"},
-		{name: "exact nil", data: map[string]interface{}{"p.v": nil, "p": map[string]string{"v": "nested"}}, source: "a{{p.v}}b", want: "ab"},
-		{name: "exact empty", data: map[string]string{"p.v": ""}, source: "a{{p.v}}b", want: "ab"},
-		{name: "exact bytes", data: map[string][]byte{"p.v": []byte("exact")}, source: "{{p.v}}", want: "exact"},
+		{name: "dotted nil no masking", data: map[string]interface{}{"p.v": nil, "p": map[string]string{"v": "nested"}}, source: "a{{p.v}}b", want: "anestedb"},
+		{name: "dotted empty never single", data: map[string]string{"p.v": ""}, source: "a{{p.v}}b", want: "ab"},
+		{name: "dotted bytes never single", data: map[string][]byte{"p.v": []byte("exact")}, source: "{{p.v}}", want: ""},
 		{name: "nested path", data: map[string]interface{}{"p": map[string]string{"v": "nested"}}, source: "{{p.v}}", want: "nested"},
 		{name: "current map", data: map[string]interface{}{".": "literal key"}, source: "{{.}}", err: ErrUnsupportedType},
 		{name: "provider scalar", data: map[string]interface{}{"v": reflectionProvider{}}, source: "before{{v}}", err: ErrUnsupportedType},
@@ -968,7 +1136,7 @@ func BenchmarkEncoderScalarMaps(b *testing.B) {
 		{name: "Interfaces", key: "name", data: map[string]interface{}{"name": "Gopher"}},
 		{name: "Named", key: "name", data: named{"name": "Gopher"}},
 		{name: "Dotted", key: "person.name", data: map[string]interface{}{"person": map[string]interface{}{"name": "Gopher"}}},
-		{name: "ExactDotted", key: "person.name", data: map[string]interface{}{"person.name": "Gopher"}},
+		{name: "DottedNoMasking", key: "person.name", data: map[string]interface{}{"person.name": "ignored", "person": map[string]interface{}{"name": "Gopher"}}},
 	}
 	for _, tt := range tests {
 		b.Run(tt.name, func(b *testing.B) {

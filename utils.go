@@ -35,7 +35,7 @@ func Parse(source []byte, baseDir string) (out *Template, err error) {
 	return newTemplate(tree), nil
 }
 
-func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cache) (err error) {
+func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame) (err error) {
 	if a == nil {
 		return ErrUnsupportedType
 	}
@@ -46,13 +46,17 @@ func render(t *syntax.Template, a Marshaler, buf *bytes.Buffer, cache *data.Cach
 	r.buf = buf
 	r.a = a
 	r.cache = cache
+	if len(parents) > 0 {
+		r.parents = append(r.parents[:0], parents...)
+	}
+
 	return a.MarshalMustache(r)
 }
 
 // renderReflected receives a context already resolved and checked by its caller.
-func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache) (err error) {
+func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame) (err error) {
 	if v.Provider() {
-		return renderProvider(t, v, buf, cache)
+		return renderProvider(t, v, buf, cache, parents)
 	}
 
 	r := Renderer{
@@ -61,16 +65,26 @@ func renderReflected(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache 
 		cache: cache,
 		value: v,
 	}
-	return r.render(nil)
+	return r.renderWithParents(nil, parents)
 }
 
-func renderProvider(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache) (err error) {
+func renderProvider(t *syntax.Template, v data.Value, buf *bytes.Buffer, cache *data.Cache, parents []contextFrame) (err error) {
 	a, valid := v.Interface().(Marshaler)
 	if !valid {
 		return ErrUnsupportedType
 	}
 
-	return render(t, a, buf, cache)
+	return render(t, a, buf, cache, parents)
+}
+
+func probeMarshaler(a Marshaler, key string) (val interface{}, found bool) {
+	state := probeState{key: key}
+	probe := Renderer{scalarMap: &state}
+	if err := a.MarshalMustache(&probe); err != nil {
+		return nil, false
+	}
+
+	return state.value, state.found
 }
 
 func writeEscaped[T ~string | ~[]byte](buf *bytes.Buffer, in T) {

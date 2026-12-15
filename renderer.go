@@ -3,6 +3,7 @@ package mustache
 import (
 	"bytes"
 	"reflect"
+	"strings"
 
 	"github.com/itsmontoya/mustache/internal/data"
 	"github.com/itsmontoya/mustache/internal/syntax"
@@ -16,25 +17,30 @@ type Renderer struct {
 	cache *data.Cache
 	// scalarMap keeps typed adapters off the interface-valued scalar lookup path.
 	scalarMap interface{}
+	parents   []contextFrame
 
 	buf        *bytes.Buffer
 	forEachSet bool
 }
 
 func (r *Renderer) render(get func(string) interface{}) (err error) {
+	return r.renderWithParents(get, r.parents)
+}
+
+func (r *Renderer) renderWithParents(get func(string) interface{}, parents []contextFrame) (err error) {
 	for i := range r.t.Tokens {
 		tkn := &r.t.Tokens[i]
 		switch tkn.Kind {
 		case syntax.KindText:
 			r.buf.Write(r.t.Source[tkn.Start:tkn.End])
 		case syntax.KindValue:
-			err = r.processValue(tkn, get)
+			err = r.processValue(tkn, get, parents)
 		case syntax.KindSection:
-			err = r.processSection(tkn, get)
+			err = r.processSection(tkn, get, parents)
 		case syntax.KindInvertedSection:
-			err = r.processInvertedSection(tkn, get)
+			err = r.processInvertedSection(tkn, get, parents)
 		case syntax.KindPartial:
-			err = r.renderContext(tkn.Template)
+			err = r.renderContext(tkn.Template, parents)
 		}
 
 		if err != nil {
@@ -77,38 +83,132 @@ func (r *Renderer) renderValue(v data.Value) (err error) {
 	return r.render(nil)
 }
 
-func (r *Renderer) processValue(tkn *syntax.Token, get func(string) interface{}) (err error) {
+func (r *Renderer) processValue(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
 	if get == nil {
 		if !tkn.Path && r.value.Kind() == reflect.Map {
-			return r.processMapValue(tkn)
+			return r.processMapValue(tkn, parents)
 		}
-		return r.writeReflected(tkn, r.value.LookupResolved(tkn.Key))
+
+		if tkn.Key == "." {
+			return r.writeReflected(tkn, r.value)
+		}
+
+		if len(parents) == 0 {
+			return r.writeReflected(tkn, r.value.LookupResolved(tkn.Key))
+		}
+
+		return r.writeReflected(tkn, r.lookupReflected(tkn.Key, parents))
 	}
 
 	switch m := r.scalarMap.(type) {
 	case StringMap:
-		r.writeString(m[tkn.Key], tkn.Escape)
-		return nil
+		val, ok := m[tkn.Key]
+		if ok || tkn.Key == "." || len(parents) == 0 {
+			r.writeString(val, tkn.Escape)
+			return nil
+		}
+
+		return r.writeReflected(tkn, r.lookupFallback(tkn.Key, parents))
 	case BytesMap:
-		r.writeBytes(m[tkn.Key], tkn.Escape)
+		val, ok := m[tkn.Key]
+		if ok || tkn.Key == "." || len(parents) == 0 {
+			r.writeBytes(val, tkn.Escape)
+			return nil
+		}
+
+		return r.writeReflected(tkn, r.lookupFallback(tkn.Key, parents))
+	}
+
+	if val := get(tkn.Key); val != nil {
+		return r.writeValue(tkn, val)
+	}
+
+	if tkn.Key == "." || (!tkn.Path && len(parents) == 0) {
 		return nil
 	}
 
-	return r.writeValue(tkn, get(tkn.Key))
+	return r.processProviderMiss(tkn, get, parents)
 }
 
-func (r *Renderer) processMapValue(tkn *syntax.Token) (err error) {
+func (r *Renderer) processMapValue(tkn *syntax.Token, parents []contextFrame) (err error) {
 	switch m := r.value.Interface().(type) {
 	case map[string]interface{}:
-		return r.writeValue(tkn, m[tkn.Key])
+		val, ok := m[tkn.Key]
+		if ok || len(parents) == 0 {
+			return r.writeValue(tkn, val)
+		}
+
+		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
 	case map[string]string:
-		r.writeString(m[tkn.Key], tkn.Escape)
-		return nil
+		val, ok := m[tkn.Key]
+		if ok || len(parents) == 0 {
+			r.writeString(val, tkn.Escape)
+			return nil
+		}
+
+		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
 	case map[string][]byte:
-		r.writeBytes(m[tkn.Key], tkn.Escape)
+		val, ok := m[tkn.Key]
+		if ok || len(parents) == 0 {
+			r.writeBytes(val, tkn.Escape)
+			return nil
+		}
+
+		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
+	}
+
+	v, found := r.value.LookupKey(tkn.Key)
+	if !found && len(parents) > 0 {
+		v = r.lookupParentValue(tkn.Key, parents)
+	}
+
+	return r.writeReflected(tkn, v)
+}
+
+func (r *Renderer) processProviderMiss(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
+	if first, rest, dotted := strings.Cut(tkn.Key, "."); dotted {
+		if val, found := r.lookupProviderKey(first, get); found {
+			out, _ := r.resolvePath(r.cache.MakeValue(val), rest)
+			return r.writeReflected(tkn, out)
+		}
+
+		if len(parents) > 0 {
+			return r.writeReflected(tkn, r.lookupDottedParent(first, rest, parents))
+		}
+
 		return nil
 	}
-	return r.writeReflected(tkn, r.value.LookupResolved(tkn.Key))
+
+	if m, ok := r.a.(InterfaceMap); ok {
+		if _, present := m[tkn.Key]; present {
+			return nil
+		}
+	}
+
+	if len(parents) > 0 {
+		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
+	}
+
+	return nil
+}
+
+func (r *Renderer) lookupFallback(key string, parents []contextFrame) (out data.Value) {
+	if first, rest, dotted := strings.Cut(key, "."); dotted {
+		switch m := r.scalarMap.(type) {
+		case StringMap:
+			if _, ok := m[first]; ok {
+				return out
+			}
+		case BytesMap:
+			if _, ok := m[first]; ok {
+				return out
+			}
+		}
+
+		return r.lookupDottedParent(first, rest, parents)
+	}
+
+	return r.lookupParentValue(key, parents)
 }
 
 func (r *Renderer) writeValue(tkn *syntax.Token, value interface{}) (err error) {
@@ -171,26 +271,206 @@ func (r *Renderer) writeBytes(b []byte, escape bool) {
 	}
 }
 
-func (r *Renderer) lookup(key string, get func(string) interface{}) (out data.Value, err error) {
-	if get != nil {
-		switch key {
-		case ".":
+func (r *Renderer) lookup(key string, get func(string) interface{}, parents []contextFrame) (out data.Value, err error) {
+	if key == "." {
+		if get != nil {
 			return r.cache.MakeValue(r.a), nil
-		default:
-			return r.cache.MakeValue(get(key)), nil
 		}
+
+		return r.value, nil
 	}
 
-	if key != "." && r.value.Kind() != reflect.Struct && r.value.Kind() != reflect.Map {
+	if get != nil {
+		return r.lookupProvider(key, get, parents), nil
+	}
+
+	if len(parents) == 0 && r.value.Kind() != reflect.Struct && r.value.Kind() != reflect.Map {
 		return out, ErrUnsupportedType
 	}
 
-	return r.value.LookupResolved(key), nil
+	return r.lookupReflected(key, parents), nil
 }
 
-func (r *Renderer) processSection(tkn *syntax.Token, get func(string) interface{}) (err error) {
+func (r *Renderer) lookupProvider(key string, get func(string) interface{}, parents []contextFrame) (out data.Value) {
+	if first, rest, dotted := strings.Cut(key, "."); dotted {
+		if val, found := r.lookupProviderKey(first, get); found {
+			out, _ = r.resolvePath(r.cache.MakeValue(val), rest)
+			return out
+		}
+
+		if len(parents) > 0 {
+			return r.lookupDottedParent(first, rest, parents)
+		}
+
+		return out
+	}
+
+	if val, found := r.lookupProviderKey(key, get); found {
+		return r.cache.MakeValue(val)
+	}
+
+	if len(parents) > 0 {
+		return r.lookupParentValue(key, parents)
+	}
+
+	return out
+}
+
+func (r *Renderer) lookupProviderKey(key string, get func(string) interface{}) (val interface{}, found bool) {
+	switch m := r.scalarMap.(type) {
+	case StringMap:
+		if _, ok := m[key]; ok {
+			return get(key), true
+		}
+
+		return nil, false
+	case BytesMap:
+		v, ok := m[key]
+		return v, ok
+	}
+
+	if m, ok := r.a.(InterfaceMap); ok {
+		val, found = m[key]
+		return val, found
+	}
+
+	val = get(key)
+	return val, val != nil
+}
+
+func (r *Renderer) lookupReflected(key string, parents []contextFrame) (out data.Value) {
+	if first, rest, dotted := strings.Cut(key, "."); dotted {
+		return r.lookupDotted(first, rest, parents)
+	}
+
+	var found bool
+	if out, found = r.value.LookupKey(key); found {
+		return out
+	}
+
+	if len(parents) > 0 {
+		return r.lookupParentValue(key, parents)
+	}
+
+	return out
+}
+
+func (r *Renderer) lookupDotted(first, rest string, parents []contextFrame) (out data.Value) {
+	val, found := r.value.LookupKey(first)
+	if !found && len(parents) > 0 {
+		val, found = r.lookupParentFound(first, parents)
+	}
+
+	if !found {
+		return out
+	}
+
+	out, _ = r.resolvePath(val, rest)
+	return out
+}
+
+func (r *Renderer) lookupDottedParent(first, rest string, parents []contextFrame) (out data.Value) {
+	val, found := r.lookupParentFound(first, parents)
+	if !found {
+		return out
+	}
+
+	out, _ = r.resolvePath(val, rest)
+	return out
+}
+
+func (r *Renderer) lookupParentValue(key string, parents []contextFrame) (out data.Value) {
+	out, _ = r.lookupParentFound(key, parents)
+	return out
+}
+
+func (r *Renderer) lookupParentFound(key string, parents []contextFrame) (out data.Value, found bool) {
+	for i := len(parents) - 1; i >= 0; i-- {
+		if out, found = r.lookupFrame(parents[i], key); found {
+			return out, true
+		}
+	}
+
+	return out, false
+}
+
+func (r *Renderer) lookupFrame(frame contextFrame, key string) (out data.Value, found bool) {
+	if frame.a == nil {
+		return frame.value.LookupKey(key)
+	}
+
+	return r.lookupMarshalerKey(frame.a, key)
+}
+
+func (r *Renderer) lookupMarshalerKey(a Marshaler, key string) (out data.Value, found bool) {
+	switch m := a.(type) {
+	case InterfaceMap:
+		val, ok := m[key]
+		if !ok {
+			return out, false
+		}
+
+		return r.cache.MakeValue(val), true
+	case StringMap:
+		if _, ok := m[key]; !ok {
+			return out, false
+		}
+
+		return r.cache.MakeValue(m.Get(key)), true
+	case BytesMap:
+		val, ok := m[key]
+		if !ok {
+			return out, false
+		}
+
+		return r.cache.MakeValue(val), true
+	case Value:
+		return out, false
+	default:
+		if val, ok := probeMarshaler(a, key); ok {
+			return r.cache.MakeValue(val), true
+		}
+
+		return out, false
+	}
+}
+
+func (r *Renderer) resolvePath(v data.Value, path string) (out data.Value, found bool) {
+	cur := v
+	for {
+		var ok bool
+		if cur, ok = cur.Indirect(); !ok {
+			return data.Value{}, false
+		}
+
+		seg, next, more := strings.Cut(path, ".")
+		switch cur.Provider() {
+		case true:
+			a, valid := cur.Interface().(Marshaler)
+			if !valid {
+				return data.Value{}, false
+			}
+
+			if cur, found = r.lookupMarshalerKey(a, seg); !found {
+				return data.Value{}, false
+			}
+		default:
+			if cur, found = cur.LookupKey(seg); !found {
+				return data.Value{}, false
+			}
+		}
+
+		if !more {
+			return cur, true
+		}
+
+		path = next
+	}
+}
+
+func (r *Renderer) processSection(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
 	var v data.Value
-	if v, err = r.lookup(tkn.Key, get); err != nil {
+	if v, err = r.lookup(tkn.Key, get, parents); err != nil {
 		return err
 	}
 
@@ -200,7 +480,7 @@ func (r *Renderer) processSection(tkn *syntax.Token, get func(string) interface{
 	}
 
 	if v.Provider() {
-		return renderReflected(tkn.Template, v, r.buf, r.cache)
+		return r.renderChild(tkn.Template, v, parents)
 	}
 
 	empty, supported := v.Empty()
@@ -214,20 +494,44 @@ func (r *Renderer) processSection(tkn *syntax.Token, get func(string) interface{
 
 	switch v.Kind() {
 	case reflect.Bool:
-		return r.renderContext(tkn.Template)
+		return r.renderContext(tkn.Template, parents)
 	case reflect.Array, reflect.Slice:
-		return r.renderList(tkn.Template, v)
+		return r.renderList(tkn.Template, v, parents)
 	default:
-		return renderReflected(tkn.Template, v, r.buf, r.cache)
+		return r.renderChild(tkn.Template, v, parents)
 	}
 }
 
-func (r *Renderer) renderList(t *syntax.Template, v data.Value) (err error) {
+func (r *Renderer) renderChild(t *syntax.Template, v data.Value, parents []contextFrame) (err error) {
+	var (
+		stack [8]contextFrame
+		next  []contextFrame
+		frame = contextFrame{a: r.a, value: r.value}
+		n     = len(parents)
+	)
+
+	switch {
+	case n < len(stack):
+		copy(stack[:], parents)
+		stack[n] = frame
+		next = stack[:n+1]
+	default:
+		next = make([]contextFrame, n+1)
+		copy(next, parents)
+		next[n] = frame
+	}
+
+	return renderReflected(t, v, r.buf, r.cache, next)
+}
+
+func (r *Renderer) renderList(t *syntax.Template, v data.Value, parents []contextFrame) (err error) {
 	child := rp.Get()
 	defer rp.Put(child)
 	child.t = t
 	child.buf = r.buf
 	child.cache = r.cache
+	child.parents = append(child.parents[:0], parents...)
+	child.parents = append(child.parents, contextFrame{a: r.a, value: r.value})
 	for i := 0; i < v.Len(); i++ {
 		if err = child.renderValue(v.Index(i)); err != nil {
 			return err
@@ -237,9 +541,9 @@ func (r *Renderer) renderList(t *syntax.Template, v data.Value) (err error) {
 	return nil
 }
 
-func (r *Renderer) processInvertedSection(tkn *syntax.Token, get func(string) interface{}) (err error) {
+func (r *Renderer) processInvertedSection(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
 	var v data.Value
-	if v, err = r.lookup(tkn.Key, get); err != nil {
+	if v, err = r.lookup(tkn.Key, get, parents); err != nil {
 		return err
 	}
 
@@ -261,15 +565,21 @@ func (r *Renderer) processInvertedSection(tkn *syntax.Token, get func(string) in
 		return nil
 	}
 
-	return r.renderContext(tkn.Template)
+	return r.renderContext(tkn.Template, parents)
 }
 
-func (r *Renderer) renderContext(t *syntax.Template) (err error) {
+func (r *Renderer) renderContext(t *syntax.Template, parents []contextFrame) (err error) {
 	if r.a != nil {
-		return render(t, r.a, r.buf, r.cache)
+		return render(t, r.a, r.buf, r.cache, parents)
 	}
 
-	return renderReflected(t, r.value, r.buf, r.cache)
+	child := Renderer{
+		t:     t,
+		buf:   r.buf,
+		cache: r.cache,
+		value: r.value,
+	}
+	return child.renderWithParents(nil, parents)
 }
 
 // ForEach renders the template using fn to resolve each requested key.
@@ -280,6 +590,19 @@ func (r *Renderer) ForEach(fn func(string) interface{}) (err error) {
 func (r *Renderer) forEach(fn func(string) interface{}, scalarMap interface{}) (err error) {
 	if r.forEachSet {
 		return ErrForEachSet
+	}
+
+	if r.t == nil {
+		if p, ok := r.scalarMap.(*probeState); ok {
+			if fn != nil {
+				if v := fn(p.key); v != nil {
+					p.value = v
+					p.found = true
+				}
+			}
+
+			return nil
+		}
 	}
 
 	r.forEachSet = fn != nil

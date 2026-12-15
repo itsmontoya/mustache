@@ -21,6 +21,8 @@ func (p *rendererPool) Get() (r *Renderer) {
 
 // Put clears render state and returns r to the pool.
 func (p *rendererPool) Put(r *Renderer) {
-	*r = Renderer{}
+	clear(r.parents)
+	parents := r.parents[:0]
+	*r = Renderer{parents: parents}
 	p.pool.Put(r)
 }

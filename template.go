@@ -42,7 +42,7 @@ type Template struct {
 
 func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (err error) {
 	if a, matches := value.(Marshaler); matches {
-		return render(&t.tree, a, buf, t.cache)
+		return render(&t.tree, a, buf, t.cache, nil)
 	}
 
 	v, valid := t.cache.MakeValue(value).Indirect()
@@ -54,5 +54,5 @@ func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (err error) 
 		return ErrUnsupportedType
 	}
 
-	return renderReflected(&t.tree, v, buf, t.cache)
+	return renderReflected(&t.tree, v, buf, t.cache, nil)
 }
