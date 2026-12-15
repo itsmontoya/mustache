@@ -775,3 +775,127 @@ func Test_Encoder_EncodeProviderConcurrent(t *testing.T) {
 
 	wg.Wait()
 }
+
+func Test_Encoder_EncodeScalarMaps(t *testing.T) {
+	type named map[string]string
+	var cycle interface{}
+	cycle = &cycle
+	var tests = []struct {
+		name         string
+		data         interface{}
+		source, want string
+		err          error
+	}{
+		{name: "strings", data: map[string]string{"v": "<&"}, source: "{{v}}/{{{v}}}/{{missing}}", want: "&#60;&#38;/<&/"},
+		{name: "bytes", data: map[string][]byte{"v": []byte("<&")}, source: "{{v}}/{{{v}}}/{{missing}}", want: "&#60;&#38;/<&/"},
+		{name: "nil strings", data: map[string]string(nil), source: "a{{v}}b", want: "ab"},
+		{name: "nil bytes", data: map[string][]byte(nil), source: "a{{v}}b", want: "ab"},
+		{name: "nil interfaces", data: map[string]interface{}(nil), source: "a{{v}}b", want: "ab"},
+		{name: "scalar fallback", data: map[string]interface{}{"v": complex(1, -2)}, source: "{{v}}", want: "(1-2i)"},
+		{name: "pointer scalar", data: map[string]interface{}{"v": new(int)}, source: "{{v}}", want: "0"},
+		{name: "named map", data: named{"v": "Go"}, source: "{{v}}", want: "Go"},
+		{name: "exact nil", data: map[string]interface{}{"p.v": nil, "p": map[string]string{"v": "nested"}}, source: "a{{p.v}}b", want: "ab"},
+		{name: "exact empty", data: map[string]string{"p.v": ""}, source: "a{{p.v}}b", want: "ab"},
+		{name: "exact bytes", data: map[string][]byte{"p.v": []byte("exact")}, source: "{{p.v}}", want: "exact"},
+		{name: "nested path", data: map[string]interface{}{"p": map[string]string{"v": "nested"}}, source: "{{p.v}}", want: "nested"},
+		{name: "current map", data: map[string]interface{}{".": "literal key"}, source: "{{.}}", err: ErrUnsupportedType},
+		{name: "provider scalar", data: map[string]interface{}{"v": reflectionProvider{}}, source: "before{{v}}", err: ErrUnsupportedType},
+		{name: "cycle", data: map[string]interface{}{"v": cycle}, source: "before{{v}}", err: ErrUnsupportedType},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpl, err := Parse([]byte(tt.source), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := outputWriter{limit: -1, data: []byte("prefix:")}
+			if err = NewEncoder(&w).Encode(tmpl, tt.data); !errors.Is(err, tt.err) {
+				t.Fatalf("Encode = %v, want %v", err, tt.err)
+			}
+			if string(w.data) != "prefix:"+tt.want {
+				t.Fatalf("output = %q, want %q", w.data, "prefix:"+tt.want)
+			}
+			if tt.err != nil && w.calls != 0 {
+				t.Fatal("render error wrote output")
+			}
+		})
+	}
+}
+
+func Test_Encoder_EncodeScalarMapReuse(t *testing.T) {
+	tmpl, err := Parse([]byte("{{v}}"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	enc := NewEncoder(&out)
+	stringsMap := map[string]string{"v": "first"}
+	bytesMap := map[string][]byte{"v": []byte("second")}
+	for _, value := range []interface{}{stringsMap, bytesMap} {
+		out.Reset()
+		if err = enc.Encode(tmpl, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stringsMap["v"] = "changed"
+	bytesMap["v"][0] = 'S'
+	out.Reset()
+	if err = enc.Encode(tmpl, stringsMap); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "changed" {
+		t.Fatalf("updated string = %q", out.String())
+	}
+	out.Reset()
+	if err = enc.Encode(tmpl, bytesMap); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "Second" {
+		t.Fatalf("updated bytes = %q", out.String())
+	}
+	delete(stringsMap, "v")
+	out.Reset()
+	if err = enc.Encode(tmpl, stringsMap); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 {
+		t.Fatalf("deleted value = %q", out.String())
+	}
+}
+
+func BenchmarkEncoderScalarMaps(b *testing.B) {
+	type named map[string]string
+	var tests = []struct {
+		name, key string
+		data      interface{}
+	}{
+		{name: "Strings", key: "name", data: map[string]string{"name": "Gopher"}},
+		{name: "Bytes", key: "name", data: map[string][]byte{"name": []byte("Gopher")}},
+		{name: "Interfaces", key: "name", data: map[string]interface{}{"name": "Gopher"}},
+		{name: "Named", key: "name", data: named{"name": "Gopher"}},
+		{name: "Dotted", key: "person.name", data: map[string]interface{}{"person": map[string]interface{}{"name": "Gopher"}}},
+		{name: "ExactDotted", key: "person.name", data: map[string]interface{}{"person.name": "Gopher"}},
+	}
+	for _, tt := range tests {
+		b.Run(tt.name, func(b *testing.B) {
+			tmpl, err := Parse([]byte(strings.Repeat("{{"+tt.key+"}}", 16)), "")
+			if err != nil {
+				b.Fatal(err)
+			}
+			var out bytes.Buffer
+			if err = NewEncoder(&out).Encode(tmpl, tt.data); err != nil {
+				b.Fatal(err)
+			}
+			if out.String() != strings.Repeat("Gopher", 16) {
+				b.Fatal("incorrect output")
+			}
+			enc := NewEncoder(io.Discard)
+			b.ReportAllocs()
+			for b.Loop() {
+				if err = enc.Encode(tmpl, tt.data); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

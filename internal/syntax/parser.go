@@ -3,6 +3,7 @@ package syntax
 import (
 	"bytes"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -234,6 +235,7 @@ func (p *parser) consumeValueClosing(b byte, escape bool) {
 	p.tokens = append(p.tokens, Value{
 		Key:    p.key,
 		Escape: escape,
+		Path:   strings.Contains(p.key, "."),
 	})
 
 	p.closeContainer()

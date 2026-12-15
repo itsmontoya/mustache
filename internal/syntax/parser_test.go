@@ -20,6 +20,8 @@ func TestParse(t *testing.T) {
 	}{
 		{name: "empty"},
 		{name: "literal", source: "hello", tokens: []Token{Text{Start: 0, End: 5}}},
+		{name: "dotted", source: "{{person.name}}", tokens: []Token{Value{Key: "person.name", Escape: true, Path: true}}},
+		{name: "current", source: "{{.}}", tokens: []Token{Value{Key: ".", Escape: true, Path: true}}},
 		{name: "escaped", source: "{{name}}", tokens: []Token{Value{Key: "name", Escape: true}}},
 		{name: "unescaped", source: "{{{html}}}", tokens: []Token{Value{Key: "html"}}},
 		{name: "adjacent", source: "{{a}}{{b}}", tokens: []Token{Value{Key: "a", Escape: true}, Value{Key: "b", Escape: true}}},
