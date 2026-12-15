@@ -269,6 +269,7 @@ func TestParseInvalidSyntax(t *testing.T) {
 		{name: "section nested mismatched end", src: "{{#a}}{{#b}}x{{/a}}{{/b}}"},
 		{name: "section inner mismatched end", src: "{{#a}}x{{/b}}{{/a}}"},
 		{name: "extra closing section", src: "{{#a}}body{{/a}}{{/extra}}"},
+		{name: "empty closing section", src: "{{/}} tail"},
 		{name: "section invalid body", src: "{{#a}}{{@}} body{{/a}} tail"},
 		{name: "inverted start", src: "{{^!}} tail"},
 		{name: "inverted character", src: "{{^a!}}x{{/a}} tail"},
@@ -305,6 +306,9 @@ func TestParseInvalidSyntax(t *testing.T) {
 
 func TestParseInvalidFinalByte(t *testing.T) {
 	var sources = []string{
+		"{{   ",
+		"{{/",
+		"{{/a",
 		"{{!",
 		"{{! unclosed",
 		"{{! unclosed}",

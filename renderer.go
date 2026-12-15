@@ -223,11 +223,7 @@ func (r *Renderer) processProviderMiss(tkn *syntax.Token, get func(string) inter
 		}
 	}
 
-	if len(parents) > 0 {
-		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
-	}
-
-	return nil
+	return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
 }
 
 func (r *Renderer) lookupFallback(key string, parents []contextFrame) (out data.Value) {

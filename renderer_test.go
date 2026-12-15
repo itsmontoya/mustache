@@ -164,3 +164,129 @@ func Test_Renderer_renderValueProviderMismatch(t *testing.T) {
 		t.Fatalf("renderValue = %v, want unsupported provider", err)
 	}
 }
+
+func Test_Renderer_contextLookup(t *testing.T) {
+	var cycle interface{}
+	cycle = &cycle
+
+	type nested struct {
+		B string
+		F bool
+	}
+
+	var tests = []struct {
+		name string
+		src  string
+		data interface{}
+		want string
+	}{
+		{
+			name: "bytes map parent fallback",
+			src:  "{{#child}}{{parent}}|{{own}}{{/child}}",
+			data: InterfaceMap{"parent": "ok", "child": BytesMap{"own": []byte("b")}},
+			want: "ok|b",
+		},
+		{
+			name: "bytes map dotted fallback and shadow",
+			src:  "{{#child}}{{a.b}}|{{c.d}}{{/child}}",
+			data: InterfaceMap{
+				"a":     InterfaceMap{"b": "shadowed"},
+				"c":     InterfaceMap{"d": "parent"},
+				"child": BytesMap{"a": []byte("x")},
+			},
+			want: "|parent",
+		},
+		{
+			name: "string map dotted fallback",
+			src:  "{{#child}}{{a.b}}{{/child}}",
+			data: InterfaceMap{
+				"a":     InterfaceMap{"b": "parent"},
+				"child": StringMap{},
+			},
+			want: "parent",
+		},
+		{
+			name: "typed map parent fallback",
+			src:  "{{#Child}}{{Parent}}|{{own}}{{/Child}}",
+			data: struct {
+				Parent string
+				Child  map[string]int
+			}{
+				Parent: "ok",
+				Child:  map[string]int{"own": 7},
+			},
+			want: "ok|7",
+		},
+		{
+			name: "provider dotted hit and miss",
+			src:  "{{a.B}}|{{missing.B}}",
+			data: InterfaceMap{"a": nested{B: "hit"}},
+			want: "hit|",
+		},
+		{
+			name: "provider dotted parent fallback",
+			src:  "{{#child}}{{a.B}}{{/child}}",
+			data: InterfaceMap{"a": nested{B: "parent"}, "child": InterfaceMap{}},
+			want: "parent",
+		},
+		{
+			name: "provider dotted section hit and miss",
+			src:  "{{#a.F}}yes{{/a.F}}|{{#missing.F}}no{{/missing.F}}|{{^missing.F}}empty{{/missing.F}}",
+			data: InterfaceMap{"a": nested{F: true}},
+			want: "yes||empty",
+		},
+		{
+			name: "provider dotted section parent fallback",
+			src:  "{{#child}}{{#a.F}}parent{{/a.F}}{{/child}}",
+			data: InterfaceMap{"a": nested{F: true}, "child": InterfaceMap{}},
+			want: "parent",
+		},
+		{
+			name: "reflected dotted section miss",
+			src:  "{{#missing.key}}hidden{{/missing.key}}",
+			data: struct{}{},
+		},
+		{
+			name: "dotted parent miss",
+			src:  "{{#child}}{{missing.key}}{{/child}}",
+			data: InterfaceMap{"child": StringMap{}},
+		},
+		{
+			name: "marshaler key variants in dotted path",
+			src:  "{{im.hit}}|{{im.miss}}|{{sm.hit}}|{{sm.miss}}|{{bm.hit}}|{{bm.miss}}|{{val.miss}}|{{prov.Name}}|{{prov.miss}}|{{fail.Name}}",
+			data: InterfaceMap{
+				"im":   InterfaceMap{"hit": "i"},
+				"sm":   StringMap{"hit": "s"},
+				"bm":   BytesMap{"hit": []byte("b")},
+				"val":  Value{123},
+				"prov": reflectionProvider{},
+				"fail": failingMarshaler{err: errors.New("probe failed")},
+			},
+			want: "i||s||b|||custom||",
+		},
+		{
+			name: "resolvePath cycle and nil marshaler",
+			src:  "{{Cycle.Name}}|{{S.Provider.Name}}",
+			data: InterfaceMap{
+				"Cycle": cycle,
+				"S":     struct{ Provider Marshaler }{},
+			},
+			want: "|",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := test([]byte(tt.src), tt.data, tt.want); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func Test_Renderer_invertedSectionBodyError(t *testing.T) {
+	err := test([]byte("{{^show}}{{bad}}{{/show}}"), InterfaceMap{"show": false, "bad": struct{}{}}, "")
+	if !errors.Is(err, ErrUnsupportedType) {
+		t.Errorf("inverted section error = %v, want ErrUnsupportedType", err)
+	}
+}

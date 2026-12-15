@@ -346,16 +346,13 @@ func (p *parser) trimLineIndent(tagStart int) {
 	}
 
 	tokens := p.currentTokens()
-	n := len(*tokens)
-	if n == 0 {
-		return
-	}
-
-	last := &(*tokens)[n-1]
-	if last.Kind == KindText && last.End == tagStart {
-		last.End = p.lineStart
-		if last.Start == last.End {
-			*tokens = (*tokens)[:n-1]
+	if n := len(*tokens); n > 0 {
+		last := &(*tokens)[n-1]
+		if last.Kind == KindText && last.End == tagStart {
+			last.End = p.lineStart
+			if last.Start == last.End {
+				*tokens = (*tokens)[:n-1]
+			}
 		}
 	}
 }
