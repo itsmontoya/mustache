@@ -4,4 +4,6 @@ package syntax
 type Value struct {
 	Key    string
 	Escape bool
+	// Path distinguishes dotted keys, including the current-context key.
+	Path bool
 }

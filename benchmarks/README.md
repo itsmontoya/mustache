@@ -59,3 +59,5 @@ GOMAXPROCS=1 go test -run '^$' -bench '^BenchmarkEscaping$' -benchmem -benchtime
 GOMAXPROCS=1 go test -run '^$' -bench . -benchmem -benchtime=200ms -count=5 -cpu=1 ./internal/syntax ./internal/buffer
 go test -run '^$' -bench '^BenchmarkEncoderParallel$' -benchmem -benchtime=200ms -count=5 -cpu=1,4,8 .
 ```
+
+Step 1: [Direct scalar map lookups](SCALAR-MAPS.md) records the change, before/after samples, guard workloads, and reproduction command.

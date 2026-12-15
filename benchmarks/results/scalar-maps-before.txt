@@ -1,0 +1,100 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/itsmontoya/mustache
+cpu: Apple M3
+BenchmarkEncoder/Strings   	  647918	       369.1 ns/op	 303.41 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings   	  694468	       368.3 ns/op	 304.14 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings   	  657811	       368.9 ns/op	 303.63 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings   	  634452	       365.8 ns/op	 306.18 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Strings   	  648276	       368.1 ns/op	 304.25 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap 	 6259678	        38.73 ns/op	 154.93 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap 	 6202785	        38.64 ns/op	 155.30 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap 	 6287941	        38.49 ns/op	 155.89 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap 	 6232356	        38.52 ns/op	 155.78 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/StringMap 	 6245378	        38.54 ns/op	 155.70 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap  	 6125209	        39.08 ns/op	 153.52 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap  	 6138950	        39.18 ns/op	 153.13 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap  	 6136047	        39.41 ns/op	 152.24 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap  	 6130183	        39.22 ns/op	 153.00 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/BytesMap  	 6033099	        39.47 ns/op	 152.02 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers   	 2089226	       115.0 ns/op	 104.35 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers   	 2098256	       115.2 ns/op	 104.19 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers   	 2078516	       114.6 ns/op	 104.73 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers   	 2102307	       117.4 ns/op	 102.20 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/Numbers   	 2027661	       117.2 ns/op	 102.41 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100   	   27553	      8464 ns/op	 177.22 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100   	   28448	      8476 ns/op	 176.97 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100   	   28160	      8451 ns/op	 177.50 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100   	   27506	      8454 ns/op	 177.42 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/List100   	   28207	      8462 ns/op	 177.26 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList         	 1552441	       163.7 ns/op	  73.32 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList         	 1550605	       154.1 ns/op	  77.88 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList         	 1558556	       153.9 ns/op	  77.96 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList         	 1542481	       154.5 ns/op	  77.66 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoder/PrimitiveList         	 1557430	       157.1 ns/op	  76.40 MB/s	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Struct      	 1901504	       128.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Struct      	 1908396	       126.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Struct      	 1878822	       126.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Struct      	 1904494	       126.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Struct      	 1904894	       125.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer         	 1846380	       131.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer         	 1831026	       130.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer         	 1838445	       130.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer         	 1837318	       131.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/StructPointer         	 1835838	       130.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100          	   49490	      4765 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100          	   50353	      4802 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100          	   50418	      4778 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100          	   50442	      4759 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/TypedList100          	   50271	      4764 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100       	   57826	      4127 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100       	   57922	      4134 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100       	   57976	      4175 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100       	   58038	      4137 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/ProviderList100       	   57603	      4139 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                	 1689667	       141.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                	 1670464	       143.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                	 1669802	       140.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                	 1673358	       140.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/RawMap                	 1666201	       141.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider              	 3497804	        68.68 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider              	 3498879	        68.71 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider              	 3518203	        68.36 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider              	 3538665	        67.87 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Provider              	 3565244	        67.95 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                 	 1286022	       186.5 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                 	 1285131	       187.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                 	 1277548	       187.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                 	 1286601	       187.9 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderReflection/Array                 	 1283784	       209.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Strings               	  291030	       859.4 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Strings               	  306256	       880.8 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Strings               	  300726	       884.0 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Strings               	  289203	       920.7 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Strings               	  302878	       893.1 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Bytes                 	  241161	      1010 ns/op	     384 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Bytes                 	  240908	      1017 ns/op	     384 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Bytes                 	  240627	      1016 ns/op	     384 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Bytes                 	  242727	      1011 ns/op	     384 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Bytes                 	  242702	      1012 ns/op	     384 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Interfaces            	  342338	       710.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Interfaces            	  335980	       713.3 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Interfaces            	  337845	       708.6 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Interfaces            	  338329	       707.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Interfaces            	  337107	       708.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Named                 	  218556	      1212 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Named                 	  220018	      1199 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Named                 	  220908	      1195 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Named                 	  219188	      1195 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Named                 	  216836	      1210 ns/op	     256 B/op	      16 allocs/op
+BenchmarkEncoderScalarMaps/Dotted                	  152644	      1561 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Dotted                	  153795	      1563 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Dotted                	  153838	      1557 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Dotted                	  154609	      1561 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/Dotted                	  153966	      1562 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/ExactDotted           	  343408	       696.4 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/ExactDotted           	  339171	       698.7 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/ExactDotted           	  347006	       697.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/ExactDotted           	  345424	       701.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkEncoderScalarMaps/ExactDotted           	  333061	       719.0 ns/op	       0 B/op	       0 allocs/op
+PASS

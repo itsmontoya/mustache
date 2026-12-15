@@ -73,6 +73,9 @@ func (r *Renderer) renderValue(v data.Value) (err error) {
 
 func (r *Renderer) processValue(tkn syntax.Value, get func(string) interface{}) (err error) {
 	if get == nil {
+		if !tkn.Path && r.value.Kind() == reflect.Map {
+			return r.processMapValue(tkn)
+		}
 		return r.writeReflected(tkn, r.value.Lookup(tkn.Key))
 	}
 
@@ -85,17 +88,34 @@ func (r *Renderer) processValue(tkn syntax.Value, get func(string) interface{}) 
 		return nil
 	}
 
-	v := get(tkn.Key)
-	if s, ok := v.(string); ok {
+	return r.writeValue(tkn, get(tkn.Key))
+}
+
+func (r *Renderer) processMapValue(tkn syntax.Value) (err error) {
+	switch m := r.value.Interface().(type) {
+	case map[string]interface{}:
+		return r.writeValue(tkn, m[tkn.Key])
+	case map[string]string:
+		r.writeString(m[tkn.Key], tkn.Escape)
+		return nil
+	case map[string][]byte:
+		r.writeBytes(m[tkn.Key], tkn.Escape)
+		return nil
+	}
+	return r.writeReflected(tkn, r.value.Lookup(tkn.Key))
+}
+
+func (r *Renderer) writeValue(tkn syntax.Value, value interface{}) (err error) {
+	if s, ok := value.(string); ok {
 		r.writeString(s, tkn.Escape)
 
 		return nil
 	}
 
 	// Keep built-in provider scalars on the allocation-free formatting path.
-	b, ok, invalid := getValueBytes(v, r.buf.AvailableBuffer())
+	b, ok, invalid := getValueBytes(value, r.buf.AvailableBuffer())
 	if invalid {
-		return r.writeReflected(tkn, r.cache.MakeValue(v))
+		return r.writeReflected(tkn, r.cache.MakeValue(value))
 	}
 
 	if !ok {
