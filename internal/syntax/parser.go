@@ -31,6 +31,23 @@ func newParserWithPartials(source []byte, partials map[string][]byte) (out *pars
 	return out
 }
 
+func newParserWithDelimiters(source []byte, openDelim, closeDelim string, partials map[string][]byte, baseDir string) (out *parser) {
+	switch {
+	case partials != nil:
+		out = newParserWithPartials(source, partials)
+		out.baseDir = baseDir
+	default:
+		out = newParser(source, baseDir)
+	}
+
+	if openDelim != "" {
+		out.openDelim = []byte(openDelim)
+		out.closeDelim = []byte(closeDelim)
+	}
+
+	return out
+}
+
 func newParserWithCache(source []byte, partials *partialCache) (out *parser) {
 	out = newParser(source, partials.baseDir)
 	out.partials = partials
@@ -188,11 +205,24 @@ func (p *parser) parseSectionOpen(tagStart, bodyStart int, inverted bool) (err e
 		return fmt.Errorf("parse section %q: max nesting depth (%d) exceeded: %w", key, maxSectionDepth, ErrInvalidSyntax)
 	}
 
+	var (
+		openDelim  string
+		closeDelim string
+	)
+
+	if !inverted && (!bytes.Equal(p.openDelim, defaultOpenDelim) || !bytes.Equal(p.closeDelim, defaultCloseDelim)) {
+		openDelim = string(p.openDelim)
+		closeDelim = string(p.closeDelim)
+	}
+
 	_, standalone := p.handleStandalone(tagStart, tagEnd, false)
 	p.stack = append(p.stack, sectionFrame{
 		key:        key,
 		inverted:   inverted,
 		standalone: standalone,
+		bodyStart:  tagEnd,
+		openDelim:  openDelim,
+		closeDelim: closeDelim,
 	})
 	return nil
 }
@@ -216,25 +246,30 @@ func (p *parser) parseSectionClose(tagStart, bodyStart int) (err error) {
 	_, closeStandalone := p.handleStandalone(tagStart, tagEnd, false)
 	inverted := frame.inverted
 	standalone := frame.standalone
+	sectionStart := frame.bodyStart
+	openDelim := frame.openDelim
+	closeDelim := frame.closeDelim
 	tmpl := makeTemplate(p.source, frame.tokens)
 	p.stack[n-1] = sectionFrame{}
 	p.stack = p.stack[:n-1]
 
-	var kind TokenKind
-	switch inverted {
-	case true:
-		kind = KindInvertedSection
-	default:
-		kind = KindSection
-	}
-
-	p.appendToken(Token{
-		Kind:            kind,
+	tkn := Token{
+		Kind:            KindInvertedSection,
 		Key:             key,
 		Standalone:      standalone,
 		CloseStandalone: closeStandalone,
 		Template:        &tmpl,
-	})
+	}
+
+	if !inverted {
+		tkn.Kind = KindSection
+		tkn.Start = sectionStart
+		tkn.End = tagStart
+		tkn.OpenDelim = openDelim
+		tkn.CloseDelim = closeDelim
+	}
+
+	p.appendToken(tkn)
 	return nil
 }
 

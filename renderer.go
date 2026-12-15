@@ -112,6 +112,15 @@ func (r *Renderer) renderValue(v data.Value) (err error) {
 		r.scalarMap = nil
 	}
 
+	if v.Kind() == reflect.Func {
+		if _, supported := classifyLambda(v.Interface()); !supported {
+			return ErrUnsupportedType
+		}
+
+		r.value = v
+		return r.render(nil)
+	}
+
 	if _, ok = v.Empty(); !ok {
 		return ErrUnsupportedType
 	}
@@ -128,14 +137,14 @@ func (r *Renderer) processValue(tkn *syntax.Token, get func(string) interface{},
 		}
 
 		if tkn.Key == "." {
-			return r.writeReflected(tkn, r.value)
+			return r.writeReflected(tkn, r.value, parents)
 		}
 
 		if len(parents) == 0 {
-			return r.writeReflected(tkn, r.value.LookupResolved(tkn.Key))
+			return r.writeReflected(tkn, r.value.LookupResolved(tkn.Key), parents)
 		}
 
-		return r.writeReflected(tkn, r.lookupReflected(tkn.Key, parents))
+		return r.writeReflected(tkn, r.lookupReflected(tkn.Key, parents), parents)
 	}
 
 	switch m := r.scalarMap.(type) {
@@ -146,7 +155,7 @@ func (r *Renderer) processValue(tkn *syntax.Token, get func(string) interface{},
 			return nil
 		}
 
-		return r.writeReflected(tkn, r.lookupFallback(tkn.Key, parents))
+		return r.writeReflected(tkn, r.lookupFallback(tkn.Key, parents), parents)
 	case BytesMap:
 		val, ok := m[tkn.Key]
 		if ok || tkn.Key == "." || len(parents) == 0 {
@@ -154,11 +163,11 @@ func (r *Renderer) processValue(tkn *syntax.Token, get func(string) interface{},
 			return nil
 		}
 
-		return r.writeReflected(tkn, r.lookupFallback(tkn.Key, parents))
+		return r.writeReflected(tkn, r.lookupFallback(tkn.Key, parents), parents)
 	}
 
 	if val := get(tkn.Key); val != nil {
-		return r.writeValue(tkn, val)
+		return r.writeValue(tkn, val, parents)
 	}
 
 	if tkn.Key == "." || (!tkn.Path && len(parents) == 0) {
@@ -173,10 +182,10 @@ func (r *Renderer) processMapValue(tkn *syntax.Token, parents []contextFrame) (e
 	case map[string]interface{}:
 		val, ok := m[tkn.Key]
 		if ok || len(parents) == 0 {
-			return r.writeValue(tkn, val)
+			return r.writeValue(tkn, val, parents)
 		}
 
-		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
+		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents), parents)
 	case map[string]string:
 		val, ok := m[tkn.Key]
 		if ok || len(parents) == 0 {
@@ -184,7 +193,7 @@ func (r *Renderer) processMapValue(tkn *syntax.Token, parents []contextFrame) (e
 			return nil
 		}
 
-		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
+		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents), parents)
 	case map[string][]byte:
 		val, ok := m[tkn.Key]
 		if ok || len(parents) == 0 {
@@ -192,7 +201,7 @@ func (r *Renderer) processMapValue(tkn *syntax.Token, parents []contextFrame) (e
 			return nil
 		}
 
-		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
+		return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents), parents)
 	}
 
 	v, found := r.value.LookupKey(tkn.Key)
@@ -200,18 +209,18 @@ func (r *Renderer) processMapValue(tkn *syntax.Token, parents []contextFrame) (e
 		v = r.lookupParentValue(tkn.Key, parents)
 	}
 
-	return r.writeReflected(tkn, v)
+	return r.writeReflected(tkn, v, parents)
 }
 
 func (r *Renderer) processProviderMiss(tkn *syntax.Token, get func(string) interface{}, parents []contextFrame) (err error) {
 	if first, rest, dotted := strings.Cut(tkn.Key, "."); dotted {
 		if val, found := r.lookupProviderKey(first, get); found {
 			out, _ := r.resolvePath(r.cache.MakeValue(val), rest)
-			return r.writeReflected(tkn, out)
+			return r.writeReflected(tkn, out, parents)
 		}
 
 		if len(parents) > 0 {
-			return r.writeReflected(tkn, r.lookupDottedParent(first, rest, parents))
+			return r.writeReflected(tkn, r.lookupDottedParent(first, rest, parents), parents)
 		}
 
 		return nil
@@ -223,7 +232,7 @@ func (r *Renderer) processProviderMiss(tkn *syntax.Token, get func(string) inter
 		}
 	}
 
-	return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents))
+	return r.writeReflected(tkn, r.lookupParentValue(tkn.Key, parents), parents)
 }
 
 func (r *Renderer) lookupFallback(key string, parents []contextFrame) (out data.Value) {
@@ -245,7 +254,7 @@ func (r *Renderer) lookupFallback(key string, parents []contextFrame) (out data.
 	return r.lookupParentValue(key, parents)
 }
 
-func (r *Renderer) writeValue(tkn *syntax.Token, value interface{}) (err error) {
+func (r *Renderer) writeValue(tkn *syntax.Token, value interface{}, parents []contextFrame) (err error) {
 	if s, ok := value.(string); ok {
 		r.writeString(s, tkn.Escape)
 
@@ -255,7 +264,11 @@ func (r *Renderer) writeValue(tkn *syntax.Token, value interface{}) (err error) 
 	// Keep built-in provider scalars on the allocation-free formatting path.
 	b, ok, invalid := getValueBytes(value, r.buf.AvailableBuffer())
 	if invalid {
-		return r.writeReflected(tkn, r.cache.MakeValue(value))
+		if handled, lambdaErr := r.writeInterpolationLambda(tkn, value, parents); handled {
+			return lambdaErr
+		}
+
+		return r.writeReflected(tkn, r.cache.MakeValue(value), parents)
 	}
 
 	if !ok {
@@ -266,9 +279,17 @@ func (r *Renderer) writeValue(tkn *syntax.Token, value interface{}) (err error) 
 	return nil
 }
 
-func (r *Renderer) writeReflected(tkn *syntax.Token, v data.Value) (err error) {
+func (r *Renderer) writeReflected(tkn *syntax.Token, v data.Value, parents []contextFrame) (err error) {
 	var ok bool
 	if v, ok = v.Indirect(); !ok || v.Provider() {
+		return ErrUnsupportedType
+	}
+
+	if v.Kind() == reflect.Func {
+		if handled, lambdaErr := r.writeInterpolationLambda(tkn, v.Interface(), parents); handled {
+			return lambdaErr
+		}
+
 		return ErrUnsupportedType
 	}
 
@@ -284,6 +305,161 @@ func (r *Renderer) writeReflected(tkn *syntax.Token, v data.Value) (err error) {
 	}
 
 	r.writeBytes(b, tkn.Escape)
+	return nil
+}
+
+func (r *Renderer) writeInterpolationLambda(tkn *syntax.Token, value interface{}, parents []contextFrame) (handled bool, err error) {
+	var (
+		src   string
+		any   interface{}
+		isAny bool
+	)
+
+	switch fn := value.(type) {
+	case func() string:
+		if fn == nil {
+			return true, nil
+		}
+
+		if err = r.checkLambdaDepth(); err != nil {
+			return true, err
+		}
+
+		src = fn()
+	case func() (string, error):
+		if fn == nil {
+			return true, nil
+		}
+
+		if err = r.checkLambdaDepth(); err != nil {
+			return true, err
+		}
+
+		if src, err = fn(); err != nil {
+			return true, err
+		}
+	case func() interface{}:
+		if fn == nil {
+			return true, nil
+		}
+
+		if err = r.checkLambdaDepth(); err != nil {
+			return true, err
+		}
+
+		any = fn()
+		isAny = true
+	case func() (interface{}, error):
+		if fn == nil {
+			return true, nil
+		}
+
+		if err = r.checkLambdaDepth(); err != nil {
+			return true, err
+		}
+
+		if any, err = fn(); err != nil {
+			return true, err
+		}
+
+		isAny = true
+	default:
+		return false, nil
+	}
+
+	if isAny {
+		return true, r.writeInterpolationAny(tkn, any, parents)
+	}
+
+	return true, r.renderInterpolationTemplate(tkn, []byte(src), parents)
+}
+
+func (r *Renderer) writeInterpolationAny(tkn *syntax.Token, val interface{}, parents []contextFrame) (err error) {
+	if val == nil {
+		return nil
+	}
+
+	switch v := val.(type) {
+	case string:
+		return r.renderInterpolationTemplate(tkn, []byte(v), parents)
+	case []byte:
+		return r.renderInterpolationTemplate(tkn, v, parents)
+	}
+
+	if b, ok, invalid := getValueBytes(val, r.buf.AvailableBuffer()); !invalid {
+		if !ok {
+			return nil
+		}
+
+		r.writeBytes(b, tkn.Escape)
+		return nil
+	}
+
+	v, ok := r.cache.MakeValue(val).Indirect()
+	if !ok || v.Provider() {
+		return ErrUnsupportedType
+	}
+
+	if v.Kind() == reflect.Invalid {
+		return nil
+	}
+
+	if s, found := v.String(); found {
+		return r.renderInterpolationTemplate(tkn, []byte(s), parents)
+	}
+
+	var b []byte
+	if b, ok = v.Append(r.buf.AvailableBuffer()); !ok {
+		return ErrUnsupportedType
+	}
+
+	if v.Kind() == reflect.Slice {
+		return r.renderInterpolationTemplate(tkn, b, parents)
+	}
+
+	r.writeBytes(b, tkn.Escape)
+	return nil
+}
+
+func (r *Renderer) renderInterpolationTemplate(tkn *syntax.Token, source []byte, parents []contextFrame) (err error) {
+	if len(source) == 0 {
+		return nil
+	}
+
+	partials, baseDir, pool := templatePartialSettings(r.state.tmpl)
+	var tmpl syntax.Template
+	if tmpl, err = syntax.ParseWithDelimiters(source, "", "", partials, baseDir); err != nil {
+		return wrapSyntaxError(err)
+	}
+
+	lbuf := pool.Get()
+	defer pool.Put(lbuf)
+
+	next := r.state
+	next.indent = ""
+	next.lineStart = nil
+	next.partialDepth++
+	if err = r.renderToBuffer(&tmpl, lbuf, parents, next); err != nil {
+		return err
+	}
+
+	r.writeBytes(lbuf.Bytes(), tkn.Escape)
+	return nil
+}
+
+func (r *Renderer) renderToBuffer(t *syntax.Template, buf *bytes.Buffer, parents []contextFrame, state renderState) (err error) {
+	if r.a != nil {
+		return render(t, r.a, buf, r.cache, parents, state)
+	}
+
+	return renderReflected(t, r.value, buf, r.cache, parents, state)
+}
+
+func (r *Renderer) checkLambdaDepth() (err error) {
+	if r.state.partialDepth >= maxPartialDepth {
+		return fmt.Errorf("render lambda: max recursion depth (%d) exceeded: %w", maxPartialDepth, ErrInvalidSyntax)
+	}
+
 	return nil
 }
 
@@ -526,6 +702,10 @@ func (r *Renderer) processSection(tkn *syntax.Token, get func(string) interface{
 		return nil
 	}
 
+	if v.Kind() == reflect.Func {
+		return r.processLambdaSection(tkn, v.Interface(), parents)
+	}
+
 	empty, supported := v.Empty()
 	if !supported {
 		return ErrUnsupportedType
@@ -617,6 +797,25 @@ func (r *Renderer) processInvertedSection(tkn *syntax.Token, get func(string) in
 		return nil
 	}
 
+	if v.Kind() == reflect.Func {
+		isNil, supported := classifyLambda(v.Interface())
+		if !supported {
+			return ErrUnsupportedType
+		}
+
+		if !isNil {
+			r.finishSectionLine(tkn, false)
+			return nil
+		}
+
+		if err = r.renderContext(tkn.Template, parents); err != nil {
+			return err
+		}
+
+		r.finishSectionLine(tkn, true)
+		return nil
+	}
+
 	empty, supported := v.Empty()
 	if !supported {
 		return ErrUnsupportedType
@@ -667,16 +866,18 @@ func (r *Renderer) processPartial(tkn *syntax.Token, parents []contextFrame) (er
 func (r *Renderer) processIndentedPartial(tkn *syntax.Token, parents []contextFrame) (err error) {
 	if r.state.indent != "" && !tkn.Standalone {
 		r.emitLineIndent()
-		next := renderState{partialDepth: r.state.partialDepth + 1}
+		next := r.state
+		next.indent = ""
+		next.lineStart = nil
+		next.partialDepth++
 		return r.renderContextWithState(tkn.Template, parents, next)
 	}
 
 	lineStart := true
-	next := renderState{
-		indent:       r.state.indent + tkn.Indent,
-		lineStart:    &lineStart,
-		partialDepth: r.state.partialDepth + 1,
-	}
+	next := r.state
+	next.indent = r.state.indent + tkn.Indent
+	next.lineStart = &lineStart
+	next.partialDepth++
 	if err = r.renderContextWithState(tkn.Template, parents, next); err != nil {
 		return err
 	}
@@ -686,6 +887,110 @@ func (r *Renderer) processIndentedPartial(tkn *syntax.Token, parents []contextFr
 	}
 
 	return nil
+}
+
+func (r *Renderer) processLambdaSection(tkn *syntax.Token, val interface{}, parents []contextFrame) (err error) {
+	var (
+		out      string
+		hasOut   bool
+		rendered bool
+	)
+
+	switch fn := val.(type) {
+	case func(string) string:
+		if fn == nil {
+			r.finishSectionLine(tkn, false)
+			return nil
+		}
+
+		if err = r.checkLambdaDepth(); err != nil {
+			return err
+		}
+
+		out = fn(string(r.t.Source[tkn.Start:tkn.End]))
+		hasOut = true
+	case func(string) (string, error):
+		if fn == nil {
+			r.finishSectionLine(tkn, false)
+			return nil
+		}
+
+		if err = r.checkLambdaDepth(); err != nil {
+			return err
+		}
+
+		if out, err = fn(string(r.t.Source[tkn.Start:tkn.End])); err != nil {
+			return err
+		}
+
+		hasOut = true
+	case func(string, func(string) (string, error)) (string, error):
+		if fn == nil {
+			r.finishSectionLine(tkn, false)
+			return nil
+		}
+
+		if err = r.checkLambdaDepth(); err != nil {
+			return err
+		}
+
+		raw := string(r.t.Source[tkn.Start:tkn.End])
+		if out, err = callSectionRenderErr(fn, raw, tkn.OpenDelim, tkn.CloseDelim, r.a, r.value, r.cache, parents, r.state); err != nil {
+			return err
+		}
+
+		rendered = true
+	case func(string, func(string) string) string:
+		if fn == nil {
+			r.finishSectionLine(tkn, false)
+			return nil
+		}
+
+		if err = r.checkLambdaDepth(); err != nil {
+			return err
+		}
+
+		raw := string(r.t.Source[tkn.Start:tkn.End])
+		if out, err = callSectionRender(fn, raw, tkn.OpenDelim, tkn.CloseDelim, r.a, r.value, r.cache, parents, r.state); err != nil {
+			return err
+		}
+
+		rendered = true
+	default:
+		return ErrUnsupportedType
+	}
+
+	if hasOut {
+		if err = r.renderSectionLambdaOutput(tkn, []byte(out), parents); err != nil {
+			return err
+		}
+
+		r.finishSectionLine(tkn, true)
+		return nil
+	}
+
+	if rendered {
+		r.writeText([]byte(out))
+		r.finishSectionLine(tkn, true)
+	}
+
+	return nil
+}
+
+func (r *Renderer) renderSectionLambdaOutput(tkn *syntax.Token, source []byte, parents []contextFrame) (err error) {
+	if len(source) == 0 {
+		return nil
+	}
+
+	partials, baseDir, _ := templatePartialSettings(r.state.tmpl)
+	var tmpl syntax.Template
+	if tmpl, err = syntax.ParseWithDelimiters(source, tkn.OpenDelim, tkn.CloseDelim, partials, baseDir); err != nil {
+		return wrapSyntaxError(err)
+	}
+
+	next := r.state
+	next.partialDepth++
+	return r.renderContextWithState(&tmpl, parents, next)
 }
 
 func (r *Renderer) renderContext(t *syntax.Template, parents []contextFrame) (err error) {

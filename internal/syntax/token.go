@@ -28,5 +28,8 @@ type Token struct {
 	End             int
 	Key             string
 	Indent          string
-	Template        *Template
+	// OpenDelim and CloseDelim store custom delimiters active at KindSection open tags.
+	OpenDelim  string
+	CloseDelim string
+	Template   *Template
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/itsmontoya/mustache/internal/buffer"
 	"github.com/itsmontoya/mustache/internal/data"
 	"github.com/itsmontoya/mustache/internal/syntax"
 )
@@ -21,6 +22,8 @@ var (
 
 	// ErrUnsupportedType reports data that cannot be rendered.
 	ErrUnsupportedType = errors.New("unsupported type provided")
+
+	emptyPartials = map[string][]byte{}
 )
 
 // Parse parses source with baseDir as the directory for partial files.
@@ -30,7 +33,9 @@ func Parse(source []byte, baseDir string) (out *Template, err error) {
 		return nil, wrapSyntaxError(err)
 	}
 
-	return newTemplate(tree), nil
+	out = newTemplate(tree)
+	out.baseDir = baseDir
+	return out, nil
 }
 
 // ParseWithPartials parses source using an in-memory map of partial templates.
@@ -40,7 +45,10 @@ func ParseWithPartials(source []byte, partials map[string][]byte) (out *Template
 		return nil, wrapSyntaxError(err)
 	}
 
-	return newTemplate(tree), nil
+	out = newTemplate(tree)
+	out.partials = partials
+	out.inMemory = true
+	return out, nil
 }
 
 func wrapSyntaxError(err error) (out error) {
@@ -213,4 +221,136 @@ func wrapValues[T any](values []T) (out []Marshaler) {
 	}
 
 	return out
+}
+
+func templatePartialSettings(t *Template) (partials map[string][]byte, baseDir string, pool *buffer.Pool) {
+	if t == nil {
+		return nil, "", bp
+	}
+
+	pool = t.bp
+	if pool == nil {
+		pool = bp
+	}
+
+	if t.inMemory && t.partials == nil {
+		return emptyPartials, t.baseDir, pool
+	}
+
+	return t.partials, t.baseDir, pool
+}
+
+func classifyLambda(val interface{}) (isNil, supported bool) {
+	switch fn := val.(type) {
+	case func() string:
+		return fn == nil, true
+	case func() (string, error):
+		return fn == nil, true
+	case func() interface{}:
+		return fn == nil, true
+	case func() (interface{}, error):
+		return fn == nil, true
+	case func(string) string:
+		return fn == nil, true
+	case func(string) (string, error):
+		return fn == nil, true
+	case func(string, func(string) (string, error)) (string, error):
+		return fn == nil, true
+	case func(string, func(string) string) string:
+		return fn == nil, true
+	default:
+		return false, false
+	}
+}
+
+func copyParents(parents []contextFrame) (out []contextFrame) {
+	if len(parents) == 0 {
+		return nil
+	}
+
+	out = make([]contextFrame, len(parents))
+	copy(out, parents)
+	return out
+}
+
+func renderSectionCallback(src, openDelim, closeDelim string, a Marshaler, value data.Value, cache *data.Cache, parents []contextFrame, state renderState) (out string, err error) {
+	if len(src) == 0 {
+		return "", nil
+	}
+
+	partials, baseDir, pool := templatePartialSettings(state.tmpl)
+	var tmpl syntax.Template
+	if tmpl, err = syntax.ParseWithDelimiters([]byte(src), openDelim, closeDelim, partials, baseDir); err != nil {
+		return "", wrapSyntaxError(err)
+	}
+
+	lbuf := pool.Get()
+	defer pool.Put(lbuf)
+
+	state.indent = ""
+	state.lineStart = nil
+	state.partialDepth++
+
+	switch {
+	case a != nil:
+		err = render(&tmpl, a, lbuf, cache, parents, state)
+	default:
+		err = renderReflected(&tmpl, value, lbuf, cache, parents, state)
+	}
+
+	if err != nil {
+		return "", err
+	}
+
+	return lbuf.String(), nil
+}
+
+func callSectionRenderErr(
+	fn func(string, func(string) (string, error)) (string, error),
+	raw, openDelim, closeDelim string,
+	a Marshaler,
+	value data.Value,
+	cache *data.Cache,
+	parents []contextFrame,
+	state renderState,
+) (out string, err error) {
+	savedParents := copyParents(parents)
+	renderFn := func(src string) (string, error) {
+		return renderSectionCallback(src, openDelim, closeDelim, a, value, cache, savedParents, state)
+	}
+
+	return fn(raw, renderFn)
+}
+
+func callSectionRender(
+	fn func(string, func(string) string) string,
+	raw, openDelim, closeDelim string,
+	a Marshaler,
+	value data.Value,
+	cache *data.Cache,
+	parents []contextFrame,
+	state renderState,
+) (out string, err error) {
+	var renderErr error
+	savedParents := copyParents(parents)
+	renderFn := func(src string) string {
+		if renderErr != nil {
+			return ""
+		}
+
+		s, err := renderSectionCallback(src, openDelim, closeDelim, a, value, cache, savedParents, state)
+		if err != nil {
+			renderErr = err
+			return ""
+		}
+
+		return s
+	}
+
+	out = fn(raw, renderFn)
+	if renderErr != nil {
+		return "", renderErr
+	}
+
+	return out, nil
 }

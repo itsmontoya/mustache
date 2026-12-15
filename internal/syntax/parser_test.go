@@ -35,14 +35,14 @@ func TestParse(t *testing.T) {
 		{
 			name:   "comment inside section",
 			source: "{{#a}}{{! {{/a} {{#b}}ok{{/a}}",
-			tokens: []Token{{Kind: KindSection, Key: "a", Template: &Template{Source: []byte("{{#a}}{{! {{/a} {{#b}}ok{{/a}}"), Tokens: []Token{{Kind: KindText, Start: 22, End: 24}}}}},
+			tokens: []Token{{Kind: KindSection, Key: "a", Start: 6, End: 24, Template: &Template{Source: []byte("{{#a}}{{! {{/a} {{#b}}ok{{/a}}"), Tokens: []Token{{Kind: KindText, Start: 22, End: 24}}}}},
 		},
 		{name: "adjacent", source: "{{a}}{{b}}", tokens: []Token{{Kind: KindValue, Key: "a", Escape: true}, {Kind: KindValue, Key: "b", Escape: true}}},
 		{name: "single braces", source: "a{b}c{", tokens: []Token{{Kind: KindText, Start: 0, End: 6}}},
 		{
 			name:   "section",
 			source: "{{#show}}ok{{/show}}",
-			tokens: []Token{{Kind: KindSection, Key: "show", Template: &Template{Source: []byte("{{#show}}ok{{/show}}"), Tokens: []Token{{Kind: KindText, Start: 9, End: 11}}}}},
+			tokens: []Token{{Kind: KindSection, Key: "show", Start: 9, End: 11, Template: &Template{Source: []byte("{{#show}}ok{{/show}}"), Tokens: []Token{{Kind: KindText, Start: 9, End: 11}}}}},
 		},
 		{
 			name:   "inverted section",
@@ -165,7 +165,7 @@ func TestParseCustomDelimiters(t *testing.T) {
 			tokens: []Token{
 				{Kind: KindValue, Key: "a", Escape: true},
 				{Kind: KindValue, Key: "b", Escape: false},
-				{Kind: KindSection, Key: "c", Template: &Template{
+				{Kind: KindSection, Key: "c", Start: 20, End: 21, OpenDelim: "[", CloseDelim: "]", Template: &Template{
 					Source: []byte("{{=[ ]=}}[a][&b][#c]x[/c]"),
 					Tokens: []Token{{Kind: KindText, Start: 20, End: 21}},
 				}},
@@ -475,6 +475,82 @@ func TestParseWithPartials(t *testing.T) {
 
 		if tmpl.Tokens[1].Standalone || tmpl.Tokens[1].CloseStandalone {
 			t.Errorf("second section standalone flags = (%t, %t), want (false, false)", tmpl.Tokens[1].Standalone, tmpl.Tokens[1].CloseStandalone)
+		}
+	})
+
+	t.Run("raw section span before standalone stripping", func(t *testing.T) {
+		src := "  {{#lambda}}\n  {{x}}\n  {{/lambda}}\n"
+		tmpl, err := Parse([]byte(src), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 1 {
+			t.Fatalf("token count = %d, want 1", len(tmpl.Tokens))
+		}
+
+		sec := tmpl.Tokens[0]
+		if got := string(tmpl.Source[sec.Start:sec.End]); got != "\n  {{x}}\n  " {
+			t.Errorf("raw section span = %q, want %q", got, "\n  {{x}}\n  ")
+		}
+	})
+}
+
+func TestParseWithDelimiters(t *testing.T) {
+	t.Run("custom delimiters with partials", func(t *testing.T) {
+		partials := map[string][]byte{"p": []byte("{{name}}")}
+		tmpl, err := ParseWithDelimiters([]byte("|name||>p|"), "|", "|", partials, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 2 || tmpl.Tokens[0].Kind != KindValue || tmpl.Tokens[1].Kind != KindPartial {
+			t.Fatalf("tokens = %#v, want value and partial", tmpl.Tokens)
+		}
+	})
+
+	t.Run("custom delimiters with baseDir", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "item"), []byte("{{name}}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		tmpl, err := ParseWithDelimiters([]byte("<%name%><%>item%>"), "<%", "%>", nil, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 2 || tmpl.Tokens[0].Kind != KindValue || tmpl.Tokens[1].Kind != KindPartial {
+			t.Fatalf("tokens = %#v, want value and partial", tmpl.Tokens)
+		}
+	})
+
+	t.Run("default delimiters", func(t *testing.T) {
+		tmpl, err := ParseWithDelimiters([]byte("{{name}}"), "", "", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if len(tmpl.Tokens) != 1 || tmpl.Tokens[0].Key != "name" {
+			t.Fatalf("tokens = %#v, want value name", tmpl.Tokens)
+		}
+	})
+
+	t.Run("invalid delimiters", func(t *testing.T) {
+		var tests = []struct {
+			open  string
+			close string
+		}{
+			{open: "|", close: ""},
+			{open: "", close: "|"},
+			{open: "=a", close: "|"},
+			{open: "|", close: "a b"},
+		}
+
+		for _, tt := range tests {
+			if _, err := ParseWithDelimiters([]byte("x"), tt.open, tt.close, nil, ""); !errors.Is(err, ErrInvalidSyntax) {
+				t.Errorf("ParseWithDelimiters(%q, %q) = %v, want ErrInvalidSyntax", tt.open, tt.close, err)
+			}
 		}
 	})
 }

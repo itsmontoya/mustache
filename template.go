@@ -38,11 +38,14 @@ type Template struct {
 	cache        *data.Cache
 	literalBytes []byte
 	literal      bool
+	baseDir      string
+	partials     map[string][]byte
+	inMemory     bool
 }
 
 func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (err error) {
 	if a, matches := value.(Marshaler); matches {
-		return render(&t.tree, a, buf, t.cache, nil, renderState{})
+		return render(&t.tree, a, buf, t.cache, nil, renderState{tmpl: t})
 	}
 
 	v, valid := t.cache.MakeValue(value).Indirect()
@@ -54,5 +57,5 @@ func (t *Template) renderData(value interface{}, buf *bytes.Buffer) (err error) 
 		return ErrUnsupportedType
 	}
 
-	return renderReflected(&t.tree, v, buf, t.cache, nil, renderState{})
+	return renderReflected(&t.tree, v, buf, t.cache, nil, renderState{tmpl: t})
 }

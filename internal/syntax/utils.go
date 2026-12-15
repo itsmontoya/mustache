@@ -23,6 +23,19 @@ func ParseWithPartials(source []byte, partials map[string][]byte) (out Template,
 	return parseWith(newParserWithPartials(source, partials), source)
 }
 
+// ParseWithDelimiters builds a template using custom initial delimiters and partial settings.
+func ParseWithDelimiters(source []byte, openDelim, closeDelim string, partials map[string][]byte, baseDir string) (out Template, err error) {
+	if (openDelim == "") != (closeDelim == "") {
+		return out, ErrInvalidSyntax
+	}
+
+	if openDelim != "" && (!validDelim(openDelim) || !validDelim(closeDelim)) {
+		return out, ErrInvalidSyntax
+	}
+
+	return parseWith(newParserWithDelimiters(source, openDelim, closeDelim, partials, baseDir), source)
+}
+
 func parseWith(p *parser, source []byte) (out Template, err error) {
 	if err = p.parse(); err != nil {
 		return out, err
@@ -122,6 +135,16 @@ func isKeyChar(b byte, allowSlash bool) (out bool) {
 
 func isTagWhitespace(b byte) (out bool) {
 	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+func validDelim(d string) (ok bool) {
+	for i := 0; i < len(d); i++ {
+		if d[i] == '=' || isTagWhitespace(d[i]) {
+			return false
+		}
+	}
+
+	return true
 }
 
 func isHorizontalWhitespace(src []byte) (out bool) {
